@@ -21,6 +21,8 @@ export function setPack(img: CanvasImageSource | null) { PACK = img; }
 const SHEETS: Record<string, { img: CanvasImageSource; cols: number }> = {};
 export function setSheet(id: string, img: CanvasImageSource | null, cols: number) { if (img) SHEETS[id] = { img, cols }; else delete SHEETS[id]; }
 const hasSheet = (id: string) => !!PACK && !!SHEETS[id];
+/** Sheets used in both art styles (the railway and the city), if they loaded. */
+export const sheetImg = (id: string) => SHEETS[id]?.img as HTMLImageElement | undefined;
 type TileRef = number | string;
 function src(i: TileRef): [CanvasImageSource, number, number] {
   if (typeof i == 'number') return [PACK!, (i % 12) * 16, Math.floor(i / 12) * 16];
@@ -73,6 +75,17 @@ const PX_SCARE = ["...ooHHHHHHoo...", "..oHHHHHHHHHHo..", "...oohhhhhhoo...", ".
 const PX_BATT = [[".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..osskkkkkksso..", "..osskkkykksso..", "..osskkyykksso..", "..osskyyyyksso..", "..osskkkykksso..", "..osskkykkksso..", "..osskkkkkksso..", "..osskkkkkksso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."], [".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..osskkkkkksso..", "..osskkkykksso..", "..osskkyykksso..", "..osskyyyyksso..", "..osskkkykksso..", "..osskkykkksso..", "..ossaaaaaasso..", "..ossaaaaaasso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."], [".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..osskkkkkksso..", "..osskkkykksso..", "..osskkyykksso..", "..osskyyyyksso..", "..ossuuuyuusso..", "..ossuuyuuusso..", "..ossuuuuuusso..", "..ossuuuuuusso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."], [".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..osskkkkkksso..", "..osskkkykksso..", "..ossuuyyuusso..", "..ossuyyyyusso..", "..ossuuuyuusso..", "..ossuuyuuusso..", "..ossuuuuuusso..", "..ossuuuuuusso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."], [".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..ossuuuuuusso..", "..ossuuuyuusso..", "..ossuuyyuusso..", "..ossuyyyyusso..", "..ossuuuyuusso..", "..ossuuyuuusso..", "..ossuuuuuusso..", "..ossuuuuuusso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."]];
 const PX_MAST = [".....oggggo.....", ".....oggggo.....", ".....oggggo.....", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", ".....oogGoo.....", "....oGGGGGGo....", "....oGGGGGGo....", ".....oooooo....."];
 const PX_ROTOR = [".........o.........", "........oqo........", "........oqo........", ".......oqqqo.......", ".......oqoqo.......", ".......oqoqo.......", ".......oqoqo.......", ".......oqoqo.......", ".......oGGGo.......", ".....ooqGsGqoo.....", "....oqqqGGGqqqo....", "...oqqqqqoqqqqqo...", "..oqqqqoo.ooqqqqo..", ".oqqqoo.....ooqqqo.", "..ooo.........ooo..", "...................", "...................", "...................", "..................."];
+/* train and market stall (also hand-made) */
+const PIX2: Record<string, string> = {"A": "#c34b35", "C": "#f2e3c2", "D": "#cf8254", "E": "#3f6b4a", "F": "#5c8a5c", "G": "#8b9bb4", "J": "#a7dcf2", "K": "#26302b", "M": "#8a3a3a", "N": "#b5523b", "O": "#e38628", "P": "#5c8a3c", "S": "#ffffff", "T": "#d9a441", "W": "#eaa56c", "Z": "#e3c66b", "g": "#c0cbdc", "o": "#3f2631", "x": "#2b1f26"};
+const PX_ENGINE = ["............................", ".....ooooo.......ooooooooo..", "....oxxxxxo.....xZZZZZZZZZo.", ".....oKKKo......xEEEEEEEEEo.", ".....oKKKo......xEEKKKKKEEo.", ".....oKKKo......xEEKJJJKEEo.", "....ooKKKoooooooxEEKJJJKEEo.", "...oEEEEZEEEEZEExEEKKKKKEEo.", "...oEFFFZFFFFZFFxEEEEEEEEEo.", "..ooEEEEZEEEEZEExEEEEEEEEEo.", ".oKKEEEEZEEEEZEExEEEEEEEEEo.", ".oKKEEEEZEEEEZEExEEEEEEEEEo.", "oNKKEEEEZEEEEZEExEEEEEEEEEo.", "oNNMMMMMZMMMMZMMxMMMMMMMMMMo", ".ooMMMMMMMMMMMMMMMMMMMMMMMMo", "...oooxxxoooxxxoooooxxxoooo.", "......xgx...xgx.....xgx.....", "......xxx...xxx.....xxx.....", "............................", "............................"];
+const PX_CARRIAGE = ["..........................", "oooooooooooooooooooooooooo", "GGGGGGGGGGGGGGGGGGGGGGGGGG", "gggggggggggggggggggggggggg", "oMMMMMMMMMMMMMMMMMMMMMMMMo", "oMMMMMMMMMMMMMMMMMMMMMMMMo", "oCCJJJJCCJJJJCCJJJJCCJJCCo", "oCCJJJJCCJJJJCCJJJJCCJJCCo", "oCCJJJJCCJJJJCCJJJJCCJJCCo", "oCCCCCCCCCCCCCCCCCCCCCCCCo", "oMMMMMMMMMMMMMMMMMMMMMMMMo", "oMMMMMMMMMMMMMMMMMMMMMMMMo", "oAAAAAAAAAAAAAAAAAAAAAAAAo", "oMMMMMMMMMMMMMMMMMMMMMMMMo", ".oooooooooooooooooooooooo.", "....xxx............xxx....", "....xgx............xgx....", "....xxx............xxx....", "..........................", ".........................."];
+const PX_STALL = ["................................", "oooooooooooooooooooooooooooooooo", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "oAAooSSooAAooSSooAAooSSooAAooSSo", ".ooDooo..oo..oo..oo..oo..oooDoo.", ".oDDo......................oDDo.", ".oDDo......................oDDo.", ".oDDo......................oDDo.", ".oDDooooooooooooooooooooooooDDo.", ".oDDOOOooPPPooTTTooJSJooAAAoDDo.", ".oDDOOOooPPPooTTTooJJJooAAAoDDo.", ".oDDOOOooPPPooTTTooJJJooAAAoDDo.", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", "oDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDo", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", ".oDDooooooooooooooooooooooooDDo.", ".oDDo......................oDDo.", "..oo........................oo..", "................................", "................................", "................................", "................................"];
+Object.assign(PIX, PIX2);
+/** Draws a pixel grid onto any canvas at 1 canvas pixel per grid pixel (used by the city scene). */
+export function drawGridPx(c: CanvasRenderingContext2D, g: string[], x: number, y: number) {
+  g.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const ch = r[i]; if (ch != '.') { c.fillStyle = PIX[ch]; c.fillRect(x + i, y + j, 1, 1); } } });
+}
+export const STALL = PX_STALL;
 /** Draws a pixel grid with its top-left at (x, y) in art units. */
 function pgrid(g: string[], x: number, y: number) {
   g.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const ch = r[i]; if (ch != '.') { ctx.fillStyle = PIX[ch]; ctx.fillRect(x + i * 2, y + j * 2, 2, 2); } } });
@@ -193,6 +206,13 @@ function shoreTile(se: number, code: string) {
   }
   ctx.imageSmoothingEnabled = true;
 }
+/** Railway track over grass (Tiny Dungeon's minecart rails were too chunky at this scale). */
+function railTile(se: number) {
+  // slim track in the Tiny palette: outlined wooden sleepers under two steel rails
+  grassTile(se, 0, 0);
+  for (let k = 0; k < 4; k++) { const x = 2 + k * 8; ctx.fillStyle = KP.out; ctx.fillRect(x - 2, 8, 8, 18); ctx.fillStyle = KP.dirtD; ctx.fillRect(x, 10, 4, 14); ctx.fillStyle = KP.dirtM; ctx.fillRect(x, 10, 4, 2); }
+  for (const y of [11, 19]) { ctx.fillStyle = KP.out; ctx.fillRect(0, y - 2, TILE, 6); ctx.fillStyle = '#c0cbdc'; ctx.fillRect(0, y, TILE, 2); }
+}
 function soilTile(wet: boolean, manure: boolean, winter: boolean) {
   if (PACK) {
     ctx.fillStyle = wet ? KP.dirtD : KP.dirtM; ctx.fillRect(0, 0, TILE, TILE);
@@ -219,6 +239,7 @@ export function buildGroundTileset() {
   for (let f = 0; f < WATER_FRAMES; f++) for (const e of [0, 1]) tiles.push([`water-0-${f}-${e}`, () => waterTile(0, f, !!e)]);
   for (const e of [0, 1]) tiles.push([`water-1-0-${e}`, () => waterTile(3, 0, !!e)]);
   for (const w of [0, 1]) for (const m of [0, 1]) for (const wi of [0, 1]) tiles.push([`soil-${w}-${m}-${wi}`, () => soilTile(!!w, !!m, !!wi)]);
+  for (let se = 0; se < 4; se++) tiles.push([`rail-${se}`, () => railTile(se)]);
 
   // spare slots at the end are filled on demand with shoreline tiles (only the shapes the pond needs)
   const rows = Math.ceil((tiles.length + (usingShore() ? SPARE : 0)) / COLS);
@@ -255,7 +276,7 @@ export function groundIndex(name: string) {
 
 /* ---------- object textures ---------- */
 /** ox/oy: anchor point in art units from the tile's top-left. fx/fy: the same point as a texture origin (0..1). */
-export interface TexRef { key: string; ox: number; oy: number; fx: number; fy: number }
+export interface TexRef { key: string; ox: number; oy: number; fx: number; fy: number; frame?: string }
 const refs: Record<string, TexRef> = {};
 /** Builds (once) a texture spanning [l,t]..[r,b] around a tile, anchored at (ax,ay). */
 function objTex(key: string, l: number, t: number, r: number, b: number, ax: number, ay: number, draw: (px: number, py: number) => void): TexRef {
@@ -401,6 +422,30 @@ export function houseTex(lvl: number, roof: string | null, own: string) {
       if (L == 4) { ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 37, py + 48, 16, 3); ctx.fillStyle = '#e8627a'; circ(px + 40, py + 47, 2); circ(px + 50, py + 47, 2); ctx.fillStyle = '#ffd24a'; circ(px + 45, py + 47, 2); }
     }
   });
+}
+/** Village railway station: Tiny Town slate roof and stone walls, with a sign. */
+export function stationTex() {
+  return packObj('station', -4, -36, 68, 68, 32, 62, (px, py) => {
+    shadow(px + 32, py + 63, 33, 5, 0.22);
+    if (SHEETS.t) {
+      pt('t48', px, py - 32); pt('t50', px + 32, py - 32); pt('t60', px, py); pt('t62', px + 32, py);
+      pt('t88', px, py + 32); pt('t90', px + 32, py + 32);
+    } else {
+      ctx.fillStyle = '#c0cbdc'; ctx.fillRect(px, py + 24, 64, 40); ctx.fillStyle = '#52607c'; ctx.fillRect(px - 2, py - 20, 68, 44);
+      ctx.fillStyle = '#3f2631'; ctx.fillRect(px + 40, py + 40, 14, 24);
+    }
+    ctx.fillStyle = KP.out; ctx.fillRect(px + 6, py + 6, 52, 16); ctx.fillStyle = '#2f3f6b'; ctx.fillRect(px + 8, py + 8, 48, 12);
+    label('STATION', px + 32, py + 18, 8, '#ffe08a');
+  });
+}
+/** Steam engine and two carriages, facing left. Wheels sit 36 art units down a 40-unit texture. */
+export function trainTex() {
+  const key = 'train';
+  if (scene.textures.exists(key)) return key;
+  const t = canvasTex(key, 160, 40);
+  pgrid(PX_ENGINE, 0, 0); pgrid(PX_CARRIAGE, 56, 0); pgrid(PX_CARRIAGE, 108, 0);
+  t.refresh();
+  return crisp(key);
 }
 export function storeTex() {
   if (PACK) return packObj('store', -4, -36, 68, 68, 32, 62, (px, py) => {

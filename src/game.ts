@@ -1,7 +1,8 @@
 // Game state and rules, ported from the original HTML version.
 // Rendering lives in scenes/WorldScene.ts and menus in ui.ts; this file only talks to them through `hooks`.
 import {
-  IT, CROPS, SEEDS, DIFF, RAINP, SEAS, CW, CH, ROLES, RK, NAMES, SKIN, COL, HATC, COAT, ROOFS, SAVE_KEY, DAYLEN, RECIPES, UTIL
+  IT, CROPS, SEEDS, DIFF, RAINP, SEAS, CW, CH, ROLES, RK, NAMES, SKIN, COL, HATC, COAT, ROOFS, SAVE_KEY, DAYLEN, RECIPES, UTIL,
+  TICKET, TRAINS, COOKBOOK, MARKET_SELLS
 } from './data';
 
 /* ---------- types ---------- */
@@ -21,6 +22,8 @@ export interface State {
   can: number; canMax: number; home: { lvl: number; [k: string]: any }; npcs: Npc[]; animals: Animal[];
   rod: number; fish: boolean; ride: number | null; seed: string; hoe: boolean; faints: number; won: boolean;
   seenHelp: boolean; dog: Dog | null; caught: Record<string, number>; wind?: number; pw?: { on: boolean; sol: number; wnd: number } | null;
+  /** Railway: station position (top-left of the building), return half held, in the city now, market sales today. */
+  st?: { x: number; y: number }; ret?: number; city?: boolean; mkt?: { d: number; s: Record<string, number> };
 }
 export interface Config {
   diff: number; n: number; p: Look; dog: { name: string; coat: string; patch: string; ears: number };
@@ -35,7 +38,9 @@ export const hooks = {
   world: () => {}, // many tiles changed, or a whole new world
   burst: (_kind: string, _x: number, _y: number) => {}, // particle effect at a tile
   open: (_html: string) => {}, // open a modal sheet
-  dayFade: () => {}
+  dayFade: () => {},
+  train: (_dir: 'out' | 'in', _done: () => void) => { _done(); }, // the train pulls in, then leaves
+  city: (_on: boolean) => {} // switch between the farm and the city screen
 };
 
 /* ---------- state ---------- */
@@ -83,7 +88,7 @@ function inHomeRect(x: number, y: number) { return homeRects().some(([a, b, w, h
 export function walk(x: number, y: number) {
   if (!inb(x, y)) return false;
   const i = I(x, y);
-  if (S.g[i] == 2) return false;
+  if (S.g[i] == 2 || S.g[i] == 4) return false; // water, railway
   const o = S.o[i];
   return !o || o.k == 'crop';
 }
@@ -186,6 +191,9 @@ export function boot() {
   rt.R = {};
   for (const n of S.npcs) rt.R[n.id] = { path: [], wait: Math.random() * 2, task: null, work: 0, bub: null, greet: 0, moving: false };
   ensureStore();
+  ensureStation();
+  // a save made in the city wakes up back on the platform
+  if (S.city || S.ret) { S.city = false; S.ret = 0; S.p.x = S.st!.x; S.p.y = H - 3; }
   P = S.p; rt.path = []; rt.Q = []; rt.job = null; rt.busy = 0; rt.act = null;
   hooks.world();
 }
@@ -210,6 +218,86 @@ function ensureStore() {
   }
   for (let x = POND.x; x <= sx + 1; x++) if (S.g[I(x, sy + 2)] == 0) S.g[I(x, sy + 2)] = 1;
   for (let d = 0; d < 4; d++) { const i = I(sx + (d % 2), sy + (d >> 1)); S.g[i] = 0; S.o[i] = { k: 'store', m: d == 0 ? 1 : 0 }; }
+}
+
+/** Railway along the bottom edge: track (ground 4), a platform, the station, a conductor and a path to the village. */
+function ensureStation() {
+  if (S.st && S.o[I(S.st.x, S.st.y)]?.k == 'station') return;
+  const sx = POND.x, by = H - 6, ry = H - 2;
+  for (let y = by - 1; y < H; y++) for (let x = sx - 5; x <= sx + 6; x++) {
+    if (!inb(x, y)) continue;
+    const i = I(x, y), o = S.o[i];
+    if (o && o.k != 'h' && o.k != 'store') S.o[i] = null;
+    if (S.g[i] == 2 || S.g[i] == 3) S.g[i] = 0;
+  }
+  for (let x = 0; x < W; x++) { const i = I(x, ry); S.g[i] = 4; if (S.o[i]?.k != 'h') S.o[i] = null; }
+  for (let x = sx - 4; x <= sx + 5; x++) if (inb(x, ry - 1)) S.g[I(x, ry - 1)] = 1; // platform
+  for (let x = sx - 1; x <= sx + 3; x++) S.g[I(x, by + 2)] = 1; // forecourt
+  for (let d = 0; d < 4; d++) { const i = I(sx + (d % 2), by + (d >> 1)); S.g[i] = 0; S.o[i] = { k: 'station', m: d == 0 ? 1 : 0 }; }
+  S.o[I(sx + 2, by + 1)] = { k: 'cond' }; S.g[I(sx + 2, by + 1)] = 1;
+  // shortest way to an existing path, going round buildings, fields and water; then lay it
+  const ok = (x: number, y: number) => {
+    if (!inb(x, y)) return false;
+    const i = I(x, y), o = S.o[i];
+    return S.g[i] != 2 && S.g[i] != 4 && S.g[i] != 3 && !(o && ['h', 'store', 'station', 'cond'].includes(o.k));
+  };
+  const prev = new Int32Array(W * H).fill(-1), q = [I(sx, by + 2)];
+  prev[q[0]] = q[0];
+  for (let qi = 0; qi < q.length; qi++) {
+    const c = q[qi], cx = c % W, cy = (c / W) | 0;
+    if (cy < by - 1 && S.g[c] == 1) { for (let k = c; k != q[0]; k = prev[k]) { S.g[k] = 1; S.o[k] = null; } break; }
+    for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!ok(nx, ny) || prev[I(nx, ny)] != -1) continue;
+      prev[I(nx, ny)] = c; q.push(I(nx, ny));
+    }
+  }
+  S.st = { x: sx, y: by };
+}
+
+/* ---------- the railway, the city and its market ---------- */
+export const trainsRunning = () => S.min >= TRAINS[0] * 60 && S.min < TRAINS[1] * 60;
+export function buyTicket() {
+  if (S.coins < TICKET) return false;
+  S.coins -= TICKET; add('ticket', 1); save();
+  return true;
+}
+/** Board at the village: the train pulls in, takes you, and an hour later you are in the city. */
+export function board() {
+  if (cnt('ticket') < 1 || !trainsRunning() || S.city) return false;
+  add('ticket', -1); S.ret = 1;
+  if (S.ride != null) dismount(true);
+  rt.Q = []; rt.job = null; rt.path = []; rt.fishing = null;
+  P.x = S.st!.x; P.y = H - 3; P.dir = -1;
+  if (S.dog) { S.dog.x = S.st!.x + 1; S.dog.y = H - 3; }
+  hooks.train('out', () => { S.min += 60; S.city = true; hooks.city(true); save(); });
+  return true;
+}
+/** The return half: back to the village platform, an hour later. */
+export function goHome() {
+  if (!S.city) return;
+  S.city = false; S.ret = 0; S.min += 60;
+  P.x = S.st!.x; P.y = H - 3; P.dir = 1;
+  if (S.dog) { S.dog.x = S.st!.x + 1; S.dog.y = H - 4; }
+  hooks.city(false);
+  hooks.train('in', () => save());
+}
+function mkt() { if (!S.mkt || S.mkt.d != S.day) S.mkt = { d: S.day, s: {} }; return S.mkt; }
+/** Half as much again as the item is worth, less 8% for each one already sold today (never under half). */
+export const mktPrice = (k: string) => Math.max(1, Math.round((IT[k].v || 0) * 1.5 * Math.max(0.5, 1 - 0.08 * (mkt().s[k] || 0))));
+export function mktSell(k: string) {
+  if (cnt(k) < 1) return 0;
+  const p = mktPrice(k);
+  add(k, -1); S.coins += p; mkt().s[k] = (mkt().s[k] || 0) + 1;
+  return p;
+}
+export function mktBuy(k: string, n = 1) {
+  const p = k == 'book' ? COOKBOOK : MARKET_SELLS.find(m => m[0] == k)![1] * n;
+  if (S.coins < p || (k == 'book' && S.home.book)) return false;
+  S.coins -= p;
+  if (k == 'book') S.home.book = 1; else add(k, n);
+  save();
+  return true;
 }
 
 /* ---------- movement ---------- */
@@ -252,6 +340,7 @@ export function actionAt(x: number, y: number): Action | null {
     if (o.k == 'scare') return { t: 'info', msg: 'Your scarecrow, keeping watch over the field.' };
     if (o.k == 'kennel') return { t: 'info', msg: (S.dog ? S.dog.name : 'The dog') + "'s kennel." };
     if (o.k == 'store') return { t: 'store' };
+    if (o.k == 'station' || o.k == 'cond') return { t: 'station' };
     if (o.k == 'solar' || o.k == 'turbine' || o.k == 'batt') return { t: 'info', msg: powerMsg() };
     if (o.k == 'toilet') return { t: 'info', msg: 'The composting toilet. Not glamorous, but the crops will thank you.' };
     if (o.k == 'tree') return o.g >= 3 ? { t: 'chop' } : { t: 'info', msg: 'A sapling. Give it a few days.' };
@@ -266,6 +355,7 @@ export function actionAt(x: number, y: number): Action | null {
     }
   }
   if (g == 2) return S.fish && S.rod ? { t: 'fish' } : { t: 'fill' };
+  if (g == 4) return { t: 'info', msg: 'The railway to the city. Talk to the conductor on the platform.' };
   if (g == 3 && inLand(x, y)) {
     if (season() == 3) return { t: 'info', msg: 'The ground is frozen. Plant again in spring.' };
     if (cnt(S.seed) > 0) return { t: 'plant' };
@@ -280,7 +370,7 @@ export function actionAt(x: number, y: number): Action | null {
   return null;
 }
 
-export const ui = { openHome: () => {}, openStore: () => {}, openTalk: (_n: Npc) => {} };
+export const ui = { openHome: () => {}, openStore: () => {}, openStation: () => {}, openTalk: (_n: Npc) => {} };
 
 function doAct(j: Job, tx: number, ty: number) {
   if (j.dog) { petDog(); return false; }
@@ -295,6 +385,7 @@ function doAct(j: Job, tx: number, ty: number) {
     case 'info': toast(a.msg!); return false;
     case 'home': ui.openHome(); return false;
     case 'store': ui.openStore(); return false;
+    case 'station': ui.openStation(); return false;
     case 'knock': toast(npc(a.own!).in ? ND[a.own!].name + ' is asleep.' : ND[a.own!].name + "'s place. Nobody's in."); return false;
     case 'till': if (!tire(3)) return false; S.g[i] = 3; fl('⛏️', tx, ty); hooks.burst('dirt', tx, ty); break;
     case 'plant': { add(S.seed, -1); const t = IT[S.seed].seed!; S.o[i] = { k: 'crop', t, s: 0, w: S.rain ? 1 : 0, d: 0, own: 'p' }; fl(IT[t].i, tx, ty); hooks.burst('dirt', tx, ty); break; }
@@ -584,7 +675,7 @@ export function build(id: string): boolean {
 }
 export function cook(id: string) {
   const r = RECIPES.find(r => r.id == id)!;
-  if (!afford(r.c) || S.can < r.w) return false;
+  if (!afford(r.c) || S.can < r.w || (r.book && !S.home.book)) return false;
   pay(r.c); S.can -= r.w; add(id, 1);
   return true;
 }

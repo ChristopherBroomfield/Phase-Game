@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { WorldScene } from './scenes/WorldScene';
 import { FxScene } from './scenes/FxScene';
+import { CityScene } from './scenes/CityScene';
 
 import { dpr } from './util';
 import * as G from './game';
@@ -19,7 +20,7 @@ const game = new Phaser.Game({
     height: Math.round(innerHeight * dpr()),
     zoom: 1 / dpr()
   },
-  scene: [BootScene, WorldScene, FxScene]
+  scene: [BootScene, WorldScene, FxScene, CityScene]
 });
 
 addEventListener('resize', () => {

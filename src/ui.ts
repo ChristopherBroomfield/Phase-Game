@@ -1,15 +1,15 @@
 // HTML interface layered over the Phaser canvas: HUD, tool bar, toasts, menus and start screens.
 // Ported from the original game, which was already built for touch screens.
-import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES, UTIL, SKIN, COL, HATC, COAT, NAMES, ROLES, RK } from './data';
+import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES, UTIL, SKIN, COL, HATC, COAT, NAMES, ROLES, RK, TICKET, TRAINS, MARKET_BUYS, MARKET_SELLS, COOKBOOK } from './data';
 import { charTexture, dogTexture, framePreview, CHAR_ORIGIN, usingPack, ART_KEY } from './art/art';
 import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
   newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH,
-  powerMsg, buyUtil, applyLooks, Config
+  powerMsg, buyUtil, applyLooks, Config, trainsRunning, buyTicket, board, goHome, mktPrice, mktSell, mktBuy
 } from './game';
 
 const $ = (id: string) => document.getElementById(id)!;
-export const uiState = { modalOpen: false, screenOpen: false, stage: '', hasSave: false };
+export const uiState = { modalOpen: false, screenOpen: false, stage: '', hasSave: false, cine: false };
 
 /* ---------- toasts & modal ---------- */
 export function toast(msg: string) {
@@ -37,9 +37,14 @@ function openHome() {
   let s = '<h2>🏠 ' + HOUSES[h.lvl] + '</h2><p class="sub">' + ['The wind gets in and so does the rain, but it is yours.', 'Dry at last. Still chilly in winter.', 'Warm logs and a stove to cook on.', 'Everything a smallholder could want.'][h.lvl - 1] + '</p><div class="row">' +
     (hr >= 17 ? B('sleep', '😴 Sleep till morning') : B('nap', '😌 Nap for 2 hours')) + B('close', 'Back outside', '', false, 'alt') + '</div>';
   if (hr < 17) s += '<p class="sub">You can turn in for the night after 17:00.</p>';
+  const dish = (r: (typeof RECIPES)[number], verb: string) => li(IT[r.id].i, IT[r.id].n + ' <small>restores ' + IT[r.id].food + ' food</small>', costH(r.c) + (r.w ? '<span class="' + (S.can < 1 ? 'no' : '') + '">💧1</span>' : ''), B('cook', verb, r.id, !afford(r.c) || S.can < r.w));
+  s += '<h3>Pantry</h3>' + RECIPES.filter(r => r.pan).map(r => dish(r, 'Make')).join('');
+  if (!cnt('jar')) s += '<p class="sub">Empty jars come from the farmers\' market in the city. Take the train from the station.</p>';
   s += '<h3>Stove</h3>';
-  if (h.lvl >= 3) s += RECIPES.map(r => li(IT[r.id].i, IT[r.id].n + ' <small>restores ' + IT[r.id].food + ' food</small>', costH(r.c) + (r.w ? '<span class="' + (S.can < 1 ? 'no' : '') + '">💧1</span>' : ''), B('cook', 'Cook', r.id, !afford(r.c) || S.can < r.w))).join('');
-  else s += '<p class="sub">No stove yet. Build the log cabin to cook bread and stew.</p>';
+  if (h.lvl >= 3) {
+    s += RECIPES.filter(r => !r.pan && (!r.book || h.book)).map(r => dish(r, 'Cook')).join('');
+    if (!h.book) s += '<p class="sub">The farmers\' market in the city sells a cookbook with pies, cakes, jams and more.</p>';
+  } else s += '<p class="sub">No stove yet. Build the log cabin to cook bread and stew' + (h.book ? ', and the recipes in your cookbook' : '') + '.</p>';
   for (const grp of ['Home', 'Water', 'Farm', 'Animals']) {
     const L = PROJECTS.filter(p => p.g == grp && p.ok(h));
     if (L.length) s += '<h3>Build · ' + grp + '</h3>' + L.map(p => li(p.i, p.n, p.d + '<br>' + costH(p.c), B('build', 'Build', p.id, !afford(p.c)))).join('');
@@ -48,7 +53,7 @@ function openHome() {
 }
 acts.sleep = () => { close(); sleep(false); };
 acts.nap = () => { S.min += 120; P.en = clamp(P.en + 25); P.food = clamp(P.food - 3); P.drink = clamp(P.drink - 4); hooks.dayFade(); close(); toast('A short nap. You feel a bit fresher.'); };
-acts.cook = id => { if (cook(id)) { toast('Cooked ' + IT[id].n.toLowerCase() + ' ' + IT[id].i); openHome(); } };
+acts.cook = id => { if (cook(id)) { toast((RECIPES.find(r => r.id == id)!.pan ? 'Made ' : 'Cooked ') + IT[id].n.toLowerCase() + ' ' + IT[id].i); openHome(); } };
 acts.build = id => {
   const p = PROJECTS.find(p => p.id == id)!;
   if (!afford(p.c)) return;
@@ -74,7 +79,7 @@ function openStore() {
   s += '<h3>Goods</h3>' + GOODS.map(([k, p]) => li(IT[k].i, IT[k].n, 'you have ' + cnt(k), B('gbuy', 'Buy 🪙' + p, k, S.coins < p))).join('');
   s += '<h3>Sell</h3>';
   let any = false;
-  for (const k in S.inv) { if (S.inv[k] < 1) continue; any = true; s += li(IT[k].i, IT[k].n, 'you have ' + S.inv[k], B('gsell', 'Sell 🪙' + Math.max(1, Math.floor((IT[k].v || 0) * 0.5)), k)); }
+  for (const k in S.inv) { if (S.inv[k] < 1 || !IT[k].v) continue; any = true; s += li(IT[k].i, IT[k].n, 'you have ' + S.inv[k], B('gsell', 'Sell 🪙' + Math.max(1, Math.floor((IT[k].v || 0) * 0.5)), k)); }
   if (!any) s += '<p class="sub">Nothing to sell just now.</p>';
   s += '<div class="row">' + B('close', 'Leave', '', false, 'alt') + '</div>';
   const top = $('sheet').scrollTop, was = uiState.modalOpen;
@@ -89,6 +94,55 @@ acts.sbuy = id => {
 };
 acts.gbuy = k => { const p = GOODS.find(g => g[0] == k)![1]; if (S.coins < p) return; S.coins -= p; add(k, 1); openStore(); };
 acts.gsell = k => { if (cnt(k) < 1) return; add(k, -1); S.coins += Math.max(1, Math.floor((IT[k].v || 0) * 0.5)); openStore(); };
+
+/* ---------- the station and the city ---------- */
+const hh = (h: number) => String(h).padStart(2, '0') + ':00';
+function openStation(line?: string) {
+  const run = trainsRunning(), tk = cnt('ticket');
+  let s = '<h2>🚉 Station<small>Conductor</small></h2><p class="say">“' + (line || (run
+    ? 'Trains to the city every hour until ' + hh(TRAINS[1]) + '. A return is 🪙' + TICKET + ', and the ride takes an hour each way.'
+    : 'That was the last train, I\'m afraid. First one out is at ' + hh(TRAINS[0]) + '.')) + '”</p>';
+  s += li('🎫', 'Return ticket to the city', 'you have ' + tk, B('ticket', 'Buy 🪙' + TICKET, '', S.coins < TICKET));
+  s += '<p class="sub">The farmers\' market pays well for bread, cheese, jars of honey and the like. It sells empty jars and a cookbook too. Time on the farm stands still while you are away.</p>';
+  s += '<div class="row">' + B('board', '🚂 Board the train', '', !tk || !run) + B('close', 'Leave', '', false, 'alt') + '</div>';
+  open(s);
+}
+acts.ticket = () => { if (buyTicket()) openStation('There you go. Hold on to the return half.'); };
+acts.board = () => { if (board()) close(); };
+
+/** Farmers' market: sells finished food only, buys jars and the cookbook. */
+export function openMarket() {
+  const h = S.home;
+  let s = '<h2>🧺 Farmers\' market</h2><p class="sub">You have 🪙' + S.coins + '. City folk pay well for good food, but less for each one of the same thing today.</p><h3>Sell</h3>';
+  const mine = MARKET_BUYS.filter(k => cnt(k) > 0);
+  s += mine.map(k => li(IT[k].i, IT[k].n, 'you have ' + cnt(k), B('msell', 'Sell 🪙' + mktPrice(k), k))).join('') ||
+    '<p class="sub">Nothing they want just now. They buy finished food: bread, stew, cheese, fish pie, jars of honey, and anything from the cookbook. Raw crops are better sold at home.</p>';
+  s += '<h3>Buy</h3>' + MARKET_SELLS.map(([k, p]) => li(IT[k].i, IT[k].n, 'you have ' + cnt(k) + ' · for honey, jam and pickles', B('mbuy', 'Buy 🪙' + p, k + '|1', S.coins < p) + B('mbuy', '×5 🪙' + p * 5, k + '|5', S.coins < p * 5))).join('');
+  s += h.book ? li('📖', 'Country cookbook', 'Yours already', B('book', 'Read', '', false, 'alt'))
+    : li('📖', 'Country cookbook', 'Jam, pickles, berry pie, honey cake and cheese pasties. Cook them on your stove.', B('mbuy', 'Buy 🪙' + COOKBOOK, 'book|1', S.coins < COOKBOOK));
+  s += '<div class="row">' + B('close', 'Back to the street', '', false, 'alt') + '</div>';
+  const top = $('sheet').scrollTop, was = uiState.modalOpen;
+  open(s);
+  if (was) $('sheet').scrollTop = top;
+}
+acts.msell = k => { const p = mktSell(k); if (p) { hud(); openMarket(); } };
+acts.mbuy = v => { const [k, n] = v.split('|'); if (mktBuy(k, +n)) { hud(); if (k == 'book') toast('A cookbook! Its recipes now show at your stove 📖'); openMarket(); } };
+acts.book = () => {
+  let s = '<h2>📖 Country cookbook</h2><p class="sub">' + (S.home.lvl >= 3 ? 'Cook these on your stove at home.' : 'You need a stove for these: build the log cabin first.') + ' The farmers\' market pays about the price shown.</p>';
+  s += RECIPES.filter(r => r.book || r.pan).map(r => li(IT[r.id].i, IT[r.id].n + ' <small>~🪙' + Math.round((IT[r.id].v || 0) * 1.5) + (r.pan ? ' · pantry, no stove' : '') + '</small>', costH(r.c) + (r.w ? '<span>💧1</span>' : ''))).join('');
+  open(s + '<div class="row">' + B('close', 'Close', '', false, 'alt') + '</div>');
+};
+export function askTrainHome() {
+  open('<h2>🚂 Train home</h2><p>The next train back to the village leaves now. The ride takes an hour.</p><div class="row">' + B('gohome', 'Take the train home') + B('close', 'Stay a while', '', false, 'alt') + '</div>');
+}
+acts.gohome = () => { close(); goHome(); };
+/** Called when switching to and from the city: swaps the tool bar for the city buttons. */
+export function cityUI(on: boolean) {
+  document.body.classList.toggle('city', on);
+  ($('citybar') as HTMLElement).hidden = !on;
+  hud();
+  if (on) toast('Welcome to the city! The farmers\' market is on the green.');
+}
 
 /* ---------- neighbours ---------- */
 const hearts = (f: number, size = '') => { const h = Math.floor(f / 2); return '<span class="hearts"' + (size ? ' style="font-size:' + size + '"' : '') + '>' + '♥'.repeat(h) + '♡'.repeat(5 - h) + '</span>'; };
@@ -123,7 +177,7 @@ acts.trade = id => {
   let any = false;
   for (const k in S.inv) {
     const q = S.inv[k];
-    if (q < 1) continue;
+    if (q < 1 || !IT[k].v) continue;
     any = true;
     const p = buyP(n, k);
     s += li(IT[k].i, IT[k].n + (d.wants.includes(k) ? '<span class="tag">wants</span>' : ''), 'you have ' + q, B('sell', 'Sell 🪙' + p, id + '|' + k, n.purse < p));
@@ -182,6 +236,7 @@ function openBag() {
   if (!any) s += '<p class="sub">Empty.</p>';
   if (S.rod) s += '<h3>Fish caught</h3><div class="grid">' + FISH.filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
   s += '<h3>Neighbours</h3>' + S.npcs.map(n => li('🧑‍🌾', ND[n.id].name + ' <small>' + ND[n.id].role + (n.req ? ' · has a request' : '') + '</small>', hearts(n.f, '13px'))).join('');
+  if (S.home.book) s += '<div class="row">' + B('book', '📖 Cookbook', '', false, 'alt') + '</div>';
   open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('cedit', '🎨 Characters', '', false, 'alt') + B('artsw', usingPack() ? '🖌️ Drawn art' : '🧩 Tiny Farm art', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
 }
 acts.howto = () => {
@@ -199,6 +254,7 @@ acts.howto = () => {
     '<li>Tap your <b>dog</b> for a pat. It follows you everywhere and sometimes digs things up overnight.</li>' +
     '<li>The <b>general store</b> by the big pond sells seeds and supplies, plus solar panels, a wind turbine, batteries and sanitation. It buys anything, cheaply.</li>' +
     '<li>A <b>powered</b> home (⚡ by the clock) needs no firewood, keeps food fresh for longer and pumps the well into your bucket. You need 2 ⚡ a day; a battery saves the spare.</li>' +
+    '<li>The <b>railway station</b> at the bottom of the map runs trains to the <b>city</b> from 7:00 to 19:00. Its <b>farmers\' market</b> pays well for finished food, and sells jars (for honey, jam and pickles) and a cookbook of richer recipes.</li>' +
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +
     '<p class="sub">Keyboard: arrows or WASD to move, Space to use what you face.</p>' +
     '<p class="sub">Change how everyone looks any time from 🎒 Bag → 🎨 Characters.</p><div class="row">' + B('close', 'Start farming') + '</div>');
@@ -353,6 +409,10 @@ export function initUI() {
   hooks.open = open;
   ui.openHome = openHome;
   ui.openStore = openStore;
+  ui.openStation = () => openStation();
+  $('c-market').onclick = () => openMarket();
+  $('c-home').onclick = () => askTrainHome();
+  $('c-bag').onclick = () => openBag();
   ui.openTalk = n => openTalk(n);
   wireBar();
   wireCreator();

@@ -19,6 +19,11 @@ export const IT: Record<string, Item> = {
   fish: { n: 'Perch', i: '🐟', v: 4, food: 12 }, crayfish: { n: 'Crayfish', i: '🦞', v: 6, food: 10 }, trout: { n: 'Trout', i: '🐠', v: 9, food: 18 }, pike: { n: 'Pike', i: '🦈', v: 18, food: 26 }, goldcarp: { n: 'Golden carp', i: '🐡', v: 45, food: 30 },
   fishpie: { n: 'Fish pie', i: '🥧', v: 14, food: 55 },
   manure: { n: 'Manure', i: '💩', v: 1 }, honey: { n: 'Honey', i: '🍯', v: 8, food: 15 },
+  // from the city: jars, tickets, and the finished goods the farmers' market pays well for
+  jar: { n: 'Empty jar', i: '🫙', v: 2 }, ticket: { n: 'Return ticket', i: '🎫' },
+  honeyjar: { n: 'Jar of honey', i: '🍯', v: 22, food: 30 }, jam: { n: 'Bramble jam', i: '🫐', v: 18, food: 25 },
+  pickle: { n: 'Pickled carrots', i: '🥕', v: 15, food: 18 }, pie: { n: 'Berry pie', i: '🥧', v: 24, food: 45 },
+  cake: { n: 'Honey cake', i: '🍰', v: 34, food: 55 }, pasty: { n: 'Cheese pasty', i: '🥟', v: 28, food: 60 },
   coins: { n: 'Coins', i: '🪙' }
 };
 
@@ -50,12 +55,27 @@ export const COAT = ['#c9a26b', '#8a5a34', '#2e2a28', '#f3ede2', '#b7b2ab', '#d9
 export const ROOFS = ['#7b4b3a', '#b5654a', '#5d6b7a', '#6b7a4a', '#8a5a7a', '#a8763a'];
 export const NAMES = ['Old Tam', 'Maren', 'Bryn', 'Hetty', 'Corwin', 'Isolde', 'Jory', 'Wren', 'Ansel', 'Mabel', 'Perrin', 'Tilda', 'Gideon', 'Nell', 'Osric'];
 
-export const RECIPES: { id: string; c: Record<string, number>; w: number }[] = [
+/** w: water used. pan: made in the pantry (no stove needed). book: needs the cookbook from the city. */
+export const RECIPES: { id: string; c: Record<string, number>; w: number; pan?: 1; book?: 1 }[] = [
   { id: 'bread', c: { wheat: 2 }, w: 1 },
   { id: 'stew', c: { potato: 1, carrot: 1 }, w: 1 },
   { id: 'cheese', c: { milk: 2 }, w: 0 },
-  { id: 'fishpie', c: { fish: 1, potato: 1 }, w: 1 }
+  { id: 'fishpie', c: { fish: 1, potato: 1 }, w: 1 },
+  { id: 'honeyjar', c: { honey: 2, jar: 1 }, w: 0, pan: 1 },
+  { id: 'jam', c: { berry: 4, honey: 1, jar: 1 }, w: 0, book: 1 },
+  { id: 'pickle', c: { carrot: 3, jar: 1 }, w: 1, book: 1 },
+  { id: 'pie', c: { wheat: 1, berry: 3, egg: 1 }, w: 0, book: 1 },
+  { id: 'cake', c: { wheat: 2, egg: 2, honey: 1, milk: 1 }, w: 0, book: 1 },
+  { id: 'pasty', c: { wheat: 1, potato: 1, cheese: 1 }, w: 0, book: 1 }
 ];
+
+/* ---------- the railway and the city ---------- */
+export const TICKET = 6; // return fare
+export const TRAINS = [7, 19]; // first and last train, hours
+/** The farmers' market only buys finished goods, at a premium that drops as you flood it. */
+export const MARKET_BUYS = ['bread', 'stew', 'cheese', 'fishpie', 'honeyjar', 'jam', 'pickle', 'pie', 'cake', 'pasty'];
+export const MARKET_SELLS: [string, number][] = [['jar', 3]];
+export const COOKBOOK = 35;
 
 /** Power and sanitation sold at the general store. */
 export const UTIL = [

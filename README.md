@@ -17,6 +17,7 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 | 2 | Neighbours: routines, friendship, trading, requests, rescue when you faint | ✅ Done |
 | 3 | Animals (sheep, cow, horse), riding, fishing, wool and milk, cheese and fish pie, bed and blankets | ✅ Done |
 | 4 | Solar, wind and battery power; toilet and water filter; character creator | ✅ Done |
+| 5 | Railway to the city: station and conductor, train ride, farmers' market, jars, cookbook and finished goods | ✅ Done |
 
 ## How to play
 
@@ -25,6 +26,12 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 - **Fish**: once you've built a rod, tap the pond to cast, then tap again when you see ❗.
 - Build a pen, byre or stable from your home menu. Tap animals to feed, shear or milk them, and tap the horse to ride.
 - The **general store** sells solar panels, a wind turbine, batteries, a composting toilet and a water filter. A powered home (⚡ by the clock) needs no firewood and keeps food fresh for longer.
+- The **station** at the bottom of the map runs trains to the **city** from 07:00 to 19:00. Buy a 🪙6 return ticket from the conductor and board.
+  Farm time stands still while you're in the city.
+- The city's **farmers' market** buys only finished food (bread, stew, cheese, fish pie, jars of honey and cookbook dishes), at half as much again
+  as it's worth, falling 8% for each one of the same thing you sell that day. It sells empty jars and a cookbook.
+- Use jars in your **pantry** (home menu) to turn 2 honey into a jar of honey. The **cookbook** adds bramble jam, pickled carrots, berry pie,
+  honey cake and cheese pasties to your stove.
 - Change how you, your dog and the neighbours look from **🎒 Bag → 🎨 Characters**.
 - Arrow keys or WASD also work, and Space acts on the tile you're facing.
 
@@ -47,6 +54,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 | `src/art/art.ts` | All art, drawn in code and baked into textures |
 | `src/scenes/WorldScene.ts` | Tilemap, objects, characters, animals, lighting, camera, input |
 | `src/scenes/FxScene.ts` | Screen-space weather and the day fade |
+| `src/scenes/CityScene.ts` | The city screen, laid out from Tiny City tiles to fill any screen size |
 
 ## Art
 
@@ -60,7 +68,9 @@ The game has two art styles, switched from **🎒 Bag** (the page reloads):
   the well, beehive and outhouse (composting toilet) from [Tiny Town](https://kenney.nl/assets/tiny-town), and the solar panel
   (a re-glazed billboard) from [Tiny City](https://kenney.nl/assets/tiny-city). None of the packs has a horse, wind turbine,
   battery, coop, kennel or scarecrow, so those are hand-made pixel sprites in the same style (pixel grids in `src/art/art.ts`).
-  [Issue #1](https://github.com/ChristopherBroomfield/Phase-Game/issues/1) tracks finding pack art to replace them.
+  The station is built from Tiny Town tiles and the city from Tiny City (both are loaded in either art style). The train, the market stalls
+  and the railway track are hand-made too.
+  [Issue #1](https://github.com/ChristopherBroomfield/Phase-Game/issues/1) tracks finding pack art to replace the hand-made pieces.
 - **Drawn**: everything drawn in code, as in the original HTML game.
 
 Each texture comes from a generator in `src/art/art.ts` (for example `treeTex`, `charTexture`, `sheepTexture`), which draws

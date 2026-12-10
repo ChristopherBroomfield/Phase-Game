@@ -9,10 +9,11 @@ export class BootScene extends Phaser.Scene {
     // Tiny Town, Tiny Battle and Tiny City (also CC0) fill gaps: hive, well, outhouse, pond banks, solar panel.
     if (wantPack()) {
       this.load.image('tinyfarm', 'assets/tiny-farm/tilemap_packed.png');
-      this.load.image('tinytown', 'assets/tiny-town/tilemap_packed.png');
       this.load.image('tinybattle', 'assets/tiny-battle/tilemap_packed.png');
-      this.load.image('tinycity', 'assets/tiny-city/tilemap_packed.png');
     }
+    // Always loaded: the station and the city screen use them in both styles.
+    this.load.image('tinytown', 'assets/tiny-town/tilemap_packed.png');
+    this.load.image('tinycity', 'assets/tiny-city/tilemap_packed.png');
   }
   create() {
     initArt(this);

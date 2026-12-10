@@ -24,10 +24,10 @@ interface AnimalView { img: Phaser.GameObjects.Image; bub: Bubble }
 interface NpcView { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bub: Bubble }
 import { CROPS, TS } from '../data';
 import {
-  groundIndex, usingShore, shoreCode, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, propTex, TexRef,
+  groundIndex, usingShore, shoreCode, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, stationTex, trainTex, propTex, TexRef,
   charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex, usingPack
 } from '../art/art';
-import { initUI, uiState, hud } from '../ui';
+import { initUI, uiState, hud, cityUI } from '../ui';
 import { dpr } from '../util';
 
 const U = TS / 32; // world pixels per art unit
@@ -93,6 +93,8 @@ export class WorldScene extends Phaser.Scene {
     hooks.tile = i => { this.syncGround(i); this.syncObj(i); };
     hooks.float = (t, x, y) => this.floatText(t, x, y);
     hooks.burst = (k, x, y) => this.burst(k, x, y);
+    hooks.train = (dir, done) => this.runTrain(dir, done);
+    hooks.city = on => this.toCity(on);
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.down = [p.x, p.y]; });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onTap(p));
@@ -180,6 +182,7 @@ export class WorldScene extends Phaser.Scene {
       return `grass-${se}-${c}-${d}`;
     }
     if (g == 1) return `path-${se == 3 ? 1 : 0}-${h < 0.5 ? 0 : 1}-${se}`;
+    if (g == 4) return `rail-${se}`;
     if (g == 2) {
       if (usingShore()) {
         const code = shoreCode((dx, dy) => { const xx = x + dx, yy = y + dy; return xx >= 0 && yy >= 0 && xx < W && yy < H && S.g[I(xx, yy)] != 2; });
@@ -208,6 +211,8 @@ export class WorldScene extends Phaser.Scene {
       case 'bush': return bushTex(se, !!o.b);
       case 'h': return o.m ? (o.own == 'p' ? houseTex(S.home.lvl, null, 'p') : houseTex(ND[o.own].hl, ND[o.own].roof, o.own)) : null;
       case 'store': return o.m ? storeTex() : null;
+      case 'station': return o.m ? stationTex() : null;
+      case 'cond': return { key: charTexture('#d9a577', '#2f3f6b', '#2b2f45'), ox: 16, oy: 28, fx: CHAR_ORIGIN[0], fy: CHAR_ORIGIN[1], frame: 'idle' };
       case 'barrel': return propTex('barrel', S.home.bw <= 0 ? 0 : Math.min(4, Math.ceil(S.home.bw / 5)));
       case 'coop': return propTex('coop', Math.min(3, S.home.eggs || 0));
       case 'hive': return propTex('hive', S.home.honey > 0 ? 1 : 0);
@@ -227,7 +232,8 @@ export class WorldScene extends Phaser.Scene {
     if (cur && cur.texture.key == ref.key) return;
     if (cur) this.killImg(cur);
     const x = i % W, y = (i / W) | 0;
-    const img = this.add.image((x * 32 + ref.ox) * U, (y * 32 + ref.oy) * U, ref.key).setOrigin(ref.fx, ref.fy).setDepth((y + 1) * TS - 1);
+    const img = this.add.image((x * 32 + ref.ox) * U, (y * 32 + ref.oy) * U, ref.key, ref.frame).setOrigin(ref.fx, ref.fy).setDepth((y + 1) * TS - 1);
+    if (o!.k == 'cond') img.setFlipX(true);
     this.objs.set(i, img);
     // A little life: trees sway, ripe crops bob, bees buzz
     if (o!.k == 'tree' && o!.g >= 3 && this.se != 3) {
@@ -320,9 +326,47 @@ export class WorldScene extends Phaser.Scene {
     this.tweens.add({ targets: t, alpha: 0, delay: 800, duration: 500, onComplete: () => t.destroy() });
   }
 
+  /* ---------- the train ---------- */
+  private aboard = false; // player and dog hidden while on the train
+  /** 'out': the train pulls in from the right, takes you, leaves left, then fades. 'in': the reverse, dropping you off. */
+  private runTrain(dir: 'out' | 'in', done: () => void) {
+    uiState.cine = true;
+    const out = dir == 'out', stopX = (S.st!.x * 32 + 16) * U, y = ((H - 2) * 32 + 24) * U;
+    const offR = (W * 32 + 120) * U, offL = -120 * U;
+    const train = this.add.image(out ? offR : offL, y, trainTex()).setOrigin(0.5, 36 / 40).setDepth((H - 1) * TS - 0.5).setFlipX(!out);
+    const smoke = this.add.particles(0, 0, 'smoke', {
+      lifespan: 1800, frequency: 90, speedY: { min: -60, max: -40 }, speedX: { min: -10, max: 10 },
+      scale: { start: 0.6, end: 2.2 }, alpha: { start: 0.55, end: 0 }, tint: 0xf2f2f6
+    }).setDepth(BIG - 1);
+    smoke.startFollow(train, (out ? -73 : 73) * U, -28 * U);
+    const cam = this.cameras.main, finish = () => { smoke.stop(); this.time.delayedCall(1900, () => smoke.destroy()); };
+    if (!out) { this.aboard = true; cam.fadeIn(450); }
+    this.tweens.add({
+      targets: train, x: stopX, duration: 2600, ease: 'Sine.out',
+      onComplete: () => this.time.delayedCall(700, () => {
+        this.aboard = out;
+        this.time.delayedCall(600, () => this.tweens.add({
+          targets: train, x: out ? offL : offR, duration: 2600, ease: 'Sine.in',
+          onComplete: () => {
+            train.destroy(); finish();
+            if (out) { cam.fadeOut(450); cam.once('camerafadeoutcomplete', () => { uiState.cine = false; done(); }); }
+            else { uiState.cine = false; done(); }
+          }
+        }));
+      })
+    });
+  }
+  /** Swap the farm for the city screen and back. Farm time stands still while you are away. */
+  private toCity(on: boolean) {
+    const sm = this.game.scene;
+    cityUI(on);
+    if (on) { sm.sleep('Fx'); sm.run('City'); sm.sleep('World'); }
+    else { sm.sleep('City'); sm.wake('Fx'); sm.wake('World'); this.cameras.main.resetFX(); }
+  }
+
   /* ---------- input ---------- */
   private onTap(p: Phaser.Input.Pointer) {
-    if (!this.down || uiState.modalOpen || uiState.screenOpen || !S) return;
+    if (!this.down || uiState.modalOpen || uiState.screenOpen || uiState.cine || !S) return;
     const moved = Math.hypot(p.x - this.down[0], p.y - this.down[1]) / dpr();
     this.down = null;
     if (moved > 14) return;
@@ -330,7 +374,7 @@ export class WorldScene extends Phaser.Scene {
     tapWorld(p.worldX / U, p.worldY / U);
   }
   private onKey(e: KeyboardEvent, down: boolean) {
-    if (uiState.screenOpen || uiState.modalOpen) return;
+    if (uiState.screenOpen || uiState.modalOpen || uiState.cine || S?.city) return;
     const k = e.key.length == 1 ? e.key.toLowerCase() : e.key;
     rt.keys[k] = down;
     if (down && (e.key == ' ' || e.key == 'e' || e.key == 'Enter')) { e.preventDefault(); useFacing(); }
@@ -341,7 +385,7 @@ export class WorldScene extends Phaser.Scene {
   update(_t: number, delta: number) {
     if (!S) return;
     const dt = Math.min(0.05, delta / 1000);
-    if (!uiState.modalOpen && !uiState.screenOpen) tick(dt);
+    if (!uiState.modalOpen && !uiState.screenOpen && !uiState.cine) tick(dt);
     else rt.now += dt; // keep animations alive behind menus
 
     if (season() != this.se) this.rebuild();
@@ -373,7 +417,7 @@ export class WorldScene extends Phaser.Scene {
     const rideBob = riding && moving ? -Math.abs(Math.sin(now * 12)) * 1.6 : 0;
     this.player.setFrame(riding ? 'idle' : fr).setFlipX(P.dir < 0)
       .setPosition((P.x * 32 + 16 + ox) * U, (P.y * 32 + 28 + oy + (riding ? (usingPack() ? -17 : -13) + rideBob : 0)) * U)
-      .setDepth(pd);
+      .setDepth(pd).setVisible(!this.aboard);
     this.rideHorse.setVisible(riding);
     if (riding) {
       const hf = moving ? 'w' + (Math.floor(((now * 12) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'idle';
@@ -384,7 +428,7 @@ export class WorldScene extends Phaser.Scene {
     if (d) {
       const DR = rt.DR;
       const df = DR.moving ? 'w' + (Math.floor(((now * 16) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'i' + (Math.floor(((now * 6) / (Math.PI * 2)) * 6) % 6);
-      this.dog.setFrame(df).setFlipX(d.dir < 0).setPosition((d.x * 32 + 16) * U, (d.y * 32 + 29) * U).setDepth((Math.round(d.y) + 1) * TS - 0.6);
+      this.dog.setVisible(!this.aboard).setFrame(df).setFlipX(d.dir < 0).setPosition((d.x * 32 + 16) * U, (d.y * 32 + 29) * U).setDepth((Math.round(d.y) + 1) * TS - 0.6);
       this.dogBub.show(!!DR.bub, (d.x * 32 + 16) * U, (d.y * 32 + 4) * U, DR.bub?.t);
     }
     const se = this.se;
