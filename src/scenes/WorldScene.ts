@@ -274,9 +274,10 @@ export class WorldScene extends Phaser.Scene {
     for (const d of Object.values(ND)) houses.push([d.hx, d.hy, d.hl, true]);
     for (const [hx, hy, lvl, win] of houses) {
       const px = hx * 32, py = hy * 32;
-      if (win) this.glows.push(this.add.image((px + 45) * U, (py + 42) * U, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(BIG + 1).setScale(1.1).setAlpha(0));
+      const pk = usingPack();
+      if (win) this.glows.push(this.add.image((px + (pk ? 48 : 45)) * U, (py + (pk ? 47 : 42)) * U, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(BIG + 1).setScale(1.1).setAlpha(0));
       if (lvl >= 3) {
-        this.smoke.push(this.add.particles((px + 49) * U, (py - 8) * U, 'smoke', {
+        this.smoke.push(this.add.particles((px + (pk ? 47 : 49)) * U, (py + (pk ? -24 : -8)) * U, 'smoke', {
           lifespan: 3200, frequency: 420, speedY: { min: -38, max: -24 }, speedX: { min: 6, max: 18 },
           scale: { start: 0.8, end: 2.6 }, alpha: { start: 0.42, end: 0 }, tint: 0xe9e9ee
         }).setDepth(BIG - 1));
@@ -285,7 +286,7 @@ export class WorldScene extends Phaser.Scene {
     const st = S.o.findIndex(o => o && o.k == 'store' && o.m);
     if (st >= 0) {
       const px = (st % W) * 32, py = ((st / W) | 0) * 32;
-      this.glows.push(this.add.image((px + 44) * U, (py + 45) * U, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(BIG + 1).setScale(1.2).setAlpha(0));
+      this.glows.push(this.add.image((px + (usingPack() ? 48 : 44)) * U, (py + (usingPack() ? 47 : 45)) * U, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(BIG + 1).setScale(1.2).setAlpha(0));
     }
     const pd = S.pond;
     this.fireflies.clearEmitZones().addEmitZone({ type: 'random', source: new Phaser.Geom.Rectangle((pd.x - 9) * TS, (pd.y - 6) * TS, 18 * TS, 14 * TS) } as any);

@@ -282,7 +282,31 @@ export function cropTex(t: string, s: number) {
     }
   });
 }
+/** Pack cottage, built from the Tiny Farm barn tiles (2 wide, 3 tall) and recoloured per level or neighbour. */
+const ROOF_P = ['#4e974c', '#84c669', '#c6e58d'], WALL_P = ['#fec99c', '#eaa56c', '#c34b35', '#aa2c23'];
+const HOUSE_LOOK: Record<number, { roof: string[]; wall: string[] }> = {
+  1: { roof: ['#6b5a48', '#8a7660', '#a8977c'], wall: ['#b39a7a', '#9a8062', '#7d6650', '#64503f'] },
+  2: { roof: ['#7a5536', '#9b6f45', '#c19a64'], wall: ['#d9b98c', '#c19a6b', '#9b6b45', '#7d5233'] },
+  3: { roof: ['#5f4334', '#7d5a3c', '#a07850'], wall: ['#c8955c', '#a8763a', '#8a5a34', '#6b4426'] },
+  4: { roof: ROOF_P, wall: ['#7a5536', '#5f4334', '#f3e6c8', '#dccfb0'] }
+};
+function packBuilding(px: number, py: number, roof: string[], wall: string[]) {
+  const m: Record<string, string> = {};
+  ROOF_P.forEach((c, k) => (m[c] = roof[k])); WALL_P.forEach((c, k) => (m[c] = wall[k]));
+  pt(recol(93, m), px, py - 32); pt(recol(95, m), px + 32, py - 32);
+  pt(recol(117, m), px, py); pt(recol(119, m), px + 32, py);
+  pt(recol(127, m), px, py + 32); pt(recol(128, m), px + 32, py + 32);
+}
 export function houseTex(lvl: number, roof: string | null, own: string) {
+  if (PACK) return packObj(`house-${lvl}-${roof || 'p'}-${own == 'p' ? 'p' : 'n'}`, -4, -36, 68, 68, 32, 62, (px, py) => {
+    shadow(px + 32, py + 63, 33, 5, 0.22);
+    const L = HOUSE_LOOK[lvl] || HOUSE_LOOK[2];
+    const r = roof ? [shade(roof, -0.25), roof, shade(roof, 0.3)] : L.roof;
+    packBuilding(px, py, r, own == 'p' ? L.wall : HOUSE_LOOK[lvl == 3 ? 3 : 2].wall);
+    if (lvl >= 3) { ctx.fillStyle = KP.out; ctx.fillRect(px + 42, py - 26, 10, 16); ctx.fillStyle = '#8b9bb4'; ctx.fillRect(px + 44, py - 24, 6, 14); ctx.fillStyle = '#c0cbdc'; ctx.fillRect(px + 44, py - 24, 2, 14); ctx.fillStyle = KP.out; ctx.fillRect(px + 40, py - 28, 14, 4); }
+    if (own == 'p' && lvl == 1) { px2(KP.out, [[14, -10], [16, -10], [14, -8], [44, 6], [46, 6]].map(([x, y]) => [px + x, py + y])); px2('#a8977c', [[30, -16], [32, -16]].map(([x, y]) => [px + x, py + y])); }
+    if (own == 'p' && lvl == 2) px2('#c19a64', [[14, -6], [16, -6], [14, -4], [16, -4], [46, 4], [48, 4]].map(([x, y]) => [px + x, py + y]));
+  });
   return objTex(`house-${lvl}-${roof || 'p'}-${own == 'p' ? 'p' : 'n'}`, -4, -10, 68, 68, 32, 62, (px, py) => {
     const L = lvl;
     shadow(px + 32, py + 62, 34, 5.5, 0.22);
@@ -309,6 +333,14 @@ export function houseTex(lvl: number, roof: string | null, own: string) {
   });
 }
 export function storeTex() {
+  if (PACK) return packObj('store', -4, -36, 68, 68, 32, 62, (px, py) => {
+    shadow(px + 32, py + 63, 33, 5, 0.22);
+    packBuilding(px, py, ['#3e4e6e', '#5a6988', '#8b9bb4'], ['#fec99c', '#eaa56c', '#ead9b2', '#d9c49a']);
+    for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? '#ffffff' : '#c34b35'; ctx.fillRect(px + k * 8, py + 26, 8, 6); }
+    ctx.fillStyle = KP.out; ctx.fillRect(px, py + 32, 64, 2);
+    ctx.fillStyle = KP.out; ctx.fillRect(px + 12, py - 2, 40, 16); ctx.fillStyle = '#5a3a2a'; ctx.fillRect(px + 14, py, 36, 12);
+    label('STORE', px + 32, py + 10, 8, '#ffe08a');
+  });
   return objTex('store', -4, -2, 68, 68, 32, 62, (px, py) => {
     shadow(px + 32, py + 62, 35, 5.5, 0.22);
     ctx.fillStyle = '#ead9b2'; ctx.fillRect(px + 3, py + 24, 58, 37);
@@ -447,10 +479,43 @@ export function charTexture(skin: string, shirt: string, hat: string) {
 export const CHAR_ORIGIN = [16 / 32, 38 / 44];
 
 /** Dog sheet: 'w0'..'w7' running, 'i0'..'i5' idle tail wag. */
+/** Pixel dog in the Tiny Farm style (not in the pack). o outline, c coat, d shade, p patch, E ear, n nose. Faces right. */
+const PDOG = [
+  '..........ooo...',
+  '.........occcoo.',
+  '........oEccecoo',
+  '........oEcccccn',
+  '....ooooocccccoo',
+  '..occpppccccco..',
+  '..occcppccccco..',
+  '..odccccccccdo..',
+  '...oddddddddo...'
+];
+const PDOG_POINTY = ['........o.o.....', '........oEoEcoo.', '........occcecoo', '........occccccn'];
+const PDOG_LEGS = [['...oc.oc.oc.oc..', '...oo.oo.oo.oo..'], ['..oc...oc.oc..oc', '..oo...oo.oo..oo'], ['....oc.oc..oc.oc', '....oo.oo..oo.oo']];
+function pixelDog(x: number, y: number, coat: string, patch: string, ears: number, legs: number, tail: number) {
+  const rows = (ears ? [...PDOG_POINTY, ...PDOG.slice(4)] : PDOG).concat(PDOG_LEGS[legs]);
+  const col: Record<string, string> = { o: KP.out, n: KP.out, e: KP.out, c: coat, d: shade(coat, -0.18), p: patch || coat, E: patch || shade(coat, -0.3) };
+  rows.forEach((r, j) => { for (let i = 0; i < 16; i++) { const ch = r[i]; if (ch != '.') { ctx.fillStyle = col[ch]; ctx.fillRect(x + i * 2, y + j * 2, 2, 2); } } });
+  // tail: three pixels from the rump, wagging between two positions
+  const t = tail ? [[0, 2, 'o'], [0, 3, 'c'], [1, 3, 'o'], [1, 4, 'c'], [2, 4, 'o']] : [[0, 4, 'o'], [1, 4, 'c'], [1, 5, 'o'], [2, 4, 'o']];
+  for (const [i, j, ch] of t as [number, number, string][]) { ctx.fillStyle = col[ch]; ctx.fillRect(x + i * 2, y + j * 2, 2, 2); }
+}
 export function dogTexture(coat: string, patch: string, ears: number) {
   const key = `dog-${coat}-${patch}-${ears}`;
   if (scene.textures.exists(key)) return key;
   const FW = 38, FH = 36, n = WALK_FRAMES + 6, tex = canvasTex(key, FW * n, FH);
+  if (PACK) {
+    for (let f = 0; f < n; f++) {
+      const moving = f < WALK_FRAMES, ox = f * FW;
+      shadow(ox + 19, 33, 10, 2.6, 0.2);
+      const legs = moving ? [0, 1, 0, 2][f % 4] : 0, bob = moving && f % 2 ? -2 : 0, tail = moving ? f % 2 : (f - WALK_FRAMES) % 2;
+      pixelDog(ox + 3, 11 + bob, coat, patch, ears, legs, tail);
+      tex.add(moving ? 'w' + f : 'i' + (f - WALK_FRAMES), 0, ox * R, 0, FW * R, FH * R);
+    }
+    tex.refresh();
+    return crisp(key);
+  }
   for (let f = 0; f < n; f++) {
     const moving = f < WALK_FRAMES, ph = moving ? (f / WALK_FRAMES) * Math.PI * 2 : ((f - WALK_FRAMES) / 6) * Math.PI * 2;
     const ox = f * FW, cx = ox + 19, cy = 4 + 20 + (moving ? -Math.abs(Math.sin(ph)) * 1.5 : 0), s = 1, l = moving ? Math.sin(ph) * 1.5 : 0;
