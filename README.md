@@ -3,6 +3,8 @@
 A top-down adventure starter built with **Phaser 4**, **TypeScript** and **Vite**.
 Walk around a generated overworld and collect the glowing gems.
 
+![Gameplay](docs/gameplay.png)
+
 ## Run it locally
 
 ```bash
