@@ -55,7 +55,11 @@ The game has two art styles, switched from **🎒 Bag** (the page reloads):
 - **Tiny Farm** (default): [Kenney's Tiny Farm](https://kenney.nl/assets/tiny-farm) pack, CC0, in `public/assets/tiny-farm/`.
   It covers the crops, trees, rocks, bushes, barrel, sheep, cows and farmers (recoloured to match the character creator).
   Houses and the store are built from its barn tiles, recoloured for each home level and each neighbour's roof.
-  The dog is a hand-made pixel sprite in the same style. Water, the horse and the power kit are still drawn in code, in the pack's palette.
+  The dog is a hand-made pixel sprite in the same style.
+  Gaps are filled from other Kenney Tiny packs (all CC0): pond banks from [Tiny Battle](https://kenney.nl/assets/tiny-battle),
+  the well, beehive and outhouse (composting toilet) from [Tiny Town](https://kenney.nl/assets/tiny-town), and the solar panel
+  (a re-glazed billboard) from [Tiny City](https://kenney.nl/assets/tiny-city). None of the packs has a horse, wind turbine,
+  battery, coop, kennel or scarecrow, so those are still drawn in code.
 - **Drawn**: everything drawn in code, as in the original HTML game.
 
 Each texture comes from a generator in `src/art/art.ts` (for example `treeTex`, `charTexture`, `sheepTexture`), which draws

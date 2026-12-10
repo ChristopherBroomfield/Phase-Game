@@ -24,7 +24,7 @@ interface AnimalView { img: Phaser.GameObjects.Image; bub: Bubble }
 interface NpcView { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bub: Bubble }
 import { CROPS, TS } from '../data';
 import {
-  groundIndex, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, propTex, TexRef,
+  groundIndex, usingShore, shoreCode, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, propTex, TexRef,
   charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex, usingPack
 } from '../art/art';
 import { initUI, uiState, hud } from '../ui';
@@ -181,6 +181,10 @@ export class WorldScene extends Phaser.Scene {
     }
     if (g == 1) return `path-${se == 3 ? 1 : 0}-${h < 0.5 ? 0 : 1}-${se}`;
     if (g == 2) {
+      if (usingShore()) {
+        const code = shoreCode((dx, dy) => { const xx = x + dx, yy = y + dy; return xx >= 0 && yy >= 0 && xx < W && yy < H && S.g[I(xx, yy)] != 2; });
+        if (code != 'nnnn') return `shore-${se}-${code}`;
+      }
       const e = y > 0 && S.g[i - W] != 2 ? 1 : 0;
       if (se == 3) return `water-1-0-${e}`;
       const ph = Math.floor((((x * 0.9 + y * 0.6) / (Math.PI * 2)) * WATER_FRAMES)) % WATER_FRAMES;

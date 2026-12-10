@@ -1,6 +1,6 @@
 // All art is baked once into textures at 2x resolution, then reused by sprites.
 // Two styles: drawn in code (ported from the original game), or Kenney's Tiny Farm pack
-// (CC0, public/assets/tiny-farm). In pack mode each generator draws pack tiles instead,
+// (CC0, public/assets/tiny-farm), topped up from Tiny Town, Tiny Battle and Tiny City. In pack mode each generator draws pack tiles instead,
 // under the same texture keys, and anything the pack lacks stays drawn in a matching palette.
 import Phaser from 'phaser';
 import { CROPS } from '../data';
@@ -17,16 +17,27 @@ export const wantPack = () => { try { return localStorage.getItem(ART_KEY) != 'd
 let PACK: CanvasImageSource | null = null;
 export const usingPack = () => !!PACK;
 export function setPack(img: CanvasImageSource | null) { PACK = img; }
+/** Extra Kenney Tiny sheets, by letter: t = Tiny Town, b = Tiny Battle, c = Tiny City. Refer to their tiles as 't94', 'b37'... */
+const SHEETS: Record<string, { img: CanvasImageSource; cols: number }> = {};
+export function setSheet(id: string, img: CanvasImageSource | null, cols: number) { if (img) SHEETS[id] = { img, cols }; else delete SHEETS[id]; }
+const hasSheet = (id: string) => !!PACK && !!SHEETS[id];
+type TileRef = number | string;
+function src(i: TileRef): [CanvasImageSource, number, number] {
+  if (typeof i == 'number') return [PACK!, (i % 12) * 16, Math.floor(i / 12) * 16];
+  const s = SHEETS[i[0]], n = +i.slice(1);
+  return [s.img, (n % s.cols) * 16, Math.floor(n / s.cols) * 16];
+}
 /** Pack palette, used to recolour the drawn-only art so the two sit together. */
 const KP = { out: '#3f2631', grass: '#84c669', grassD: '#4e974c', grassL: '#c6e58d', dirt: '#eaa56c', dirtM: '#cf8254', dirtD: '#b86542', dirtDD: '#8f4a33', water: '#5fa8d8', waterL: '#a7dcf2', waterD: '#3f72b0' };
 const recolCache: Record<string, HTMLCanvasElement> = {};
 /** A pack tile with some colours swapped (hex -> hex), cached. */
-function recol(i: number, map: Record<string, string>) {
+function recol(i: TileRef, map: Record<string, string>) {
   const key = i + JSON.stringify(map);
   if (recolCache[key]) return recolCache[key];
   const c = document.createElement('canvas'); c.width = c.height = 16;
   const g = c.getContext('2d')!;
-  g.drawImage(PACK!, (i % 12) * 16, Math.floor(i / 12) * 16, 16, 16, 0, 0, 16, 16);
+  const [im, sx, sy] = src(i);
+  g.drawImage(im, sx, sy, 16, 16, 0, 0, 16, 16);
   const d = g.getImageData(0, 0, 16, 16), px = d.data;
   const M: [number[], number[]][] = Object.entries(map).map(([a, b]) => [hexRgb(a), hexRgb(b)]);
   for (let k = 0; k < px.length; k += 4) {
@@ -41,9 +52,9 @@ function crisp<T extends string | TexRef>(r: T): T { scene.textures.get(typeof r
 function hexRgb(h: string) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 function shade(h: string, f: number) { const [r, g, b] = hexRgb(h), c = (v: number) => Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f))); return '#' + [c(r), c(g), c(b)].map(v => v.toString(16).padStart(2, '0')).join(''); }
 /** Draws pack tile i (or a recoloured copy) at art coordinates, crisp. One tile = 32 art units. */
-function pt(i: number | HTMLCanvasElement, x: number, y: number, w = 32, h = 32) {
+function pt(i: TileRef | HTMLCanvasElement, x: number, y: number, w = 32, h = 32) {
   ctx.imageSmoothingEnabled = false;
-  if (typeof i == 'number') ctx.drawImage(PACK!, (i % 12) * 16, Math.floor(i / 12) * 16, 16, 16, x, y, w, h);
+  if (typeof i == 'number' || typeof i == 'string') { const [im, sx, sy] = src(i); ctx.drawImage(im, sx, sy, 16, 16, x, y, w, h); }
   else ctx.drawImage(i, 0, 0, 16, 16, x, y, w, h);
   ctx.imageSmoothingEnabled = true;
 }
@@ -127,10 +138,12 @@ function pathTile(se: number, v: number) {
 function waterTile(se: number, f: number, edge: boolean) {
   const winter = se == 3;
   if (PACK) {
-    ctx.fillStyle = winter ? '#b9e0f0' : KP.water; ctx.fillRect(0, 0, TILE, TILE);
+    // Tiny Battle's water colours; its shoreline tiles (shoreTile) handle the banks
+    const shore = hasSheet('b');
+    ctx.fillStyle = winter ? (shore ? ICE['#75e3ff'] : '#b9e0f0') : shore ? '#75e3ff' : KP.water; ctx.fillRect(0, 0, TILE, TILE);
     const s = winter ? 0 : Math.round(Math.sin((f / WATER_FRAMES) * Math.PI * 2) * 2) * 2;
-    ctx.fillStyle = winter ? '#ffffff' : KP.waterL; ctx.fillRect(6 + s, 12, 10, 2); ctx.fillRect(16 - s, 20, 8, 2);
-    if (edge) { ctx.fillStyle = KP.out; ctx.fillRect(0, 0, TILE, 2); ctx.fillStyle = winter ? '#8fc4da' : KP.waterD; ctx.fillRect(0, 2, TILE, 4); }
+    ctx.fillStyle = winter ? '#ffffff' : shore ? '#d9f7ff' : KP.waterL; ctx.fillRect(6 + s, 12, 10, 2); ctx.fillRect(16 - s, 20, 8, 2);
+    if (edge && !shore) { ctx.fillStyle = KP.out; ctx.fillRect(0, 0, TILE, 2); ctx.fillStyle = winter ? '#8fc4da' : KP.waterD; ctx.fillRect(0, 2, TILE, 4); }
     return;
   }
   ctx.fillStyle = winter ? '#a9d3e6' : '#5aa7cc'; ctx.fillRect(0, 0, TILE, TILE);
@@ -138,6 +151,32 @@ function waterTile(se: number, f: number, edge: boolean) {
   const s = winter ? 0 : Math.sin((f / WATER_FRAMES) * Math.PI * 2) * 4;
   ctx.fillRect(6 + s, 13, 10, 1.6); ctx.fillRect(16 - s, 19, 8, 1.6);
   if (edge) { ctx.fillStyle = 'rgba(30,70,100,.25)'; ctx.fillRect(0, 0, TILE, 4); }
+}
+/* Pond banks from Tiny Battle, built per quarter-tile so any pond shape gets a proper shore.
+   Each quarter (TL, TR, BL, BR) is coded: o = outer corner, v = bank above/below, h = bank to the side,
+   i = inner corner (only the diagonal is land), n = open water. */
+const SHORE_Q: Record<string, string[]> = { o: ['b18', 'b20', 'b54', 'b56'], v: ['b19', 'b19', 'b55', 'b55'], h: ['b36', 'b38', 'b36', 'b38'], i: ['b90', 'b91', 'b93', 'b92'], n: ['b37', 'b37', 'b37', 'b37'] };
+const QR = [[0, 0, 8, 10], [8, 0, 8, 10], [0, 10, 8, 6], [8, 10, 8, 6]];
+const ICE = { '#75e3ff': '#cdeaf4', '#d9f7ff': '#ffffff', '#46c4e4': '#9fcbe0', '#9febff': '#e6f5fa' };
+export const usingShore = () => hasSheet('b');
+/** Quarter codes for a water tile, from which of its 8 neighbours are land. All 'n' means open water. */
+export function shoreCode(land: (dx: number, dy: number) => boolean) {
+  let code = '';
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const v = land(0, dy), h = land(dx, 0);
+    code += v && h ? 'o' : v ? 'v' : h ? 'h' : land(dx, dy) ? 'i' : 'n';
+  }
+  return code;
+}
+function shoreTile(se: number, code: string) {
+  const g = PGRASS[se][0];
+  const m: Record<string, string> = { '#84c669': g, '#65a556': shade(g, -0.2), '#8bd87d': shade(g, 0.12), ...(se == 3 ? ICE : {}) };
+  ctx.imageSmoothingEnabled = false;
+  for (let q = 0; q < 4; q++) {
+    const [x, y, w, h] = QR[q];
+    ctx.drawImage(recol(SHORE_Q[code[q]][q], m), x, y, w, h, x * 2, y * 2, w * 2, h * 2);
+  }
+  ctx.imageSmoothingEnabled = true;
 }
 function soilTile(wet: boolean, manure: boolean, winter: boolean) {
   if (PACK) {
@@ -166,22 +205,38 @@ export function buildGroundTileset() {
   for (const e of [0, 1]) tiles.push([`water-1-0-${e}`, () => waterTile(3, 0, !!e)]);
   for (const w of [0, 1]) for (const m of [0, 1]) for (const wi of [0, 1]) tiles.push([`soil-${w}-${m}-${wi}`, () => soilTile(!!w, !!m, !!wi)]);
 
-  const rows = Math.ceil(tiles.length / COLS);
+  // spare slots at the end are filled on demand with shoreline tiles (only the shapes the pond needs)
+  const rows = Math.ceil((tiles.length + (usingShore() ? SPARE : 0)) / COLS);
   const t = scene.textures.createCanvas('ground', COLS * CELL, rows * CELL)!;
-  const c = t.getContext();
-  tiles.forEach(([name, fn], i) => {
-    const x = (i % COLS) * CELL + 1, y = Math.floor(i / COLS) * CELL + 1;
-    ctx = c; c.save(); c.translate(x, y); c.scale(R, R); c.beginPath(); c.rect(0, 0, TILE, TILE); c.clip(); fn(); c.restore();
-    // extrude edges by 1px so tiles never show seams when zoomed
-    const s = TILE * R;
-    c.drawImage(c.canvas, x, y, s, 1, x, y - 1, s, 1); c.drawImage(c.canvas, x, y + s - 1, s, 1, x, y + s, s, 1);
-    c.drawImage(c.canvas, x, y - 1, 1, s + 2, x - 1, y - 1, 1, s + 2); c.drawImage(c.canvas, x + s - 1, y - 1, 1, s + 2, x + s, y - 1, 1, s + 2);
-    groundIdx[name] = i; groundNames[i] = name;
-  });
+  groundTex = t; nextSlot = tiles.length; lastSlot = rows * COLS;
+  tiles.forEach(([name, fn], i) => paintSlot(name, fn, i));
   t.refresh();
   if (PACK) crisp('ground');
 }
-export const groundIndex = (name: string) => groundIdx[name] ?? 0;
+const SPARE = 192;
+let groundTex: Phaser.Textures.CanvasTexture | null = null, nextSlot = 0, lastSlot = 0;
+function paintSlot(name: string, fn: () => void, i: number) {
+  const c = groundTex!.getContext();
+  const x = (i % COLS) * CELL + 1, y = Math.floor(i / COLS) * CELL + 1;
+  ctx = c; c.save(); c.translate(x, y); c.scale(R, R); c.beginPath(); c.rect(0, 0, TILE, TILE); c.clip(); fn(); c.restore();
+  // extrude edges by 1px so tiles never show seams when zoomed
+  const s = TILE * R;
+  c.drawImage(c.canvas, x, y, s, 1, x, y - 1, s, 1); c.drawImage(c.canvas, x, y + s - 1, s, 1, x, y + s, s, 1);
+  c.drawImage(c.canvas, x, y - 1, 1, s + 2, x - 1, y - 1, 1, s + 2); c.drawImage(c.canvas, x + s - 1, y - 1, 1, s + 2, x + s, y - 1, 1, s + 2);
+  groundIdx[name] = i; groundNames[i] = name;
+}
+export function groundIndex(name: string) {
+  const i = groundIdx[name];
+  if (i !== undefined) return i;
+  // 'shore-<season>-<code>': made the first time the map asks for it
+  if (name.startsWith('shore-') && nextSlot < lastSlot) {
+    const [, se, code] = name.split('-');
+    paintSlot(name, () => shoreTile(+se, code), nextSlot++);
+    groundTex!.refresh();
+    return groundIdx[name];
+  }
+  return 0;
+}
 
 /* ---------- object textures ---------- */
 /** ox/oy: anchor point in art units from the tile's top-left. fx/fy: the same point as a texture origin (0..1). */
@@ -368,7 +423,11 @@ export function propTex(k: string, n = 0) {
       ctx.fillStyle = '#3f2a18'; ell(px + 16, py + 8, 8, 3.5);
       if (n > 0) { ctx.fillStyle = '#5aa7cc'; ell(px + 16, py + 8, 7 * Math.min(1, 0.4 + n / 4 * 0.6), 3); }
     });
-    case 'well': return objTex('well', -2, -12, 34, 34, 16, 30, (px, py) => {
+    case 'well': if (hasSheet('t')) return packObj('well', 0, -2, 32, 34, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 13, 3.5);
+      pt('t104', px, py - 2);
+    });
+    return objTex('well', -2, -12, 34, 34, 16, 30, (px, py) => {
       shadow(px + 16, py + 30, 14, 4);
       ctx.fillStyle = '#8f9299'; rr(px + 4, py + 14, 24, 16, 5); ctx.fillStyle = '#3d6f8f'; ell(px + 16, py + 18, 8, 4);
       ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 5, py - 2, 3, 18); ctx.fillRect(px + 24, py - 2, 3, 18); ctx.fillStyle = '#9b5a3c'; poly([px + 1, py + 1, px + 16, py - 10, px + 31, py + 1]);
@@ -379,7 +438,12 @@ export function propTex(k: string, n = 0) {
       ctx.fillStyle = '#3f2a18'; rr(px + 12, py + 18, 8, 11, 3); ctx.fillStyle = '#fff'; circ(px + 26, py + 27, 3.5); circ(px + 28, py + 23.5, 2.2); ctx.fillStyle = '#d0503f'; circ(px + 28.5, py + 21.5, 1.2);
       ctx.fillStyle = '#fff7df'; for (let k = 0; k < n; k++) ell(px + 5 + k * 5, py + 28, 2, 2.6);
     });
-    case 'hive': return objTex(`hive-${n}`, 0, 0, 32, 34, 16, 29, (px, py) => {
+    case 'hive': if (hasSheet('t')) return packObj(`hive-${n}`, 0, 0, 32, 34, 16, 29, (px, py) => {
+      shadow(px + 16, py + 29, 11, 3);
+      pt('t94', px, py - 1);
+      if (n > 0) px2('#fdbe53', [[px + 20, py + 26], [px + 20, py + 28], [px + 22, py + 28]]);
+    });
+    return objTex(`hive-${n}`, 0, 0, 32, 34, 16, 29, (px, py) => {
       shadow(px + 16, py + 29, 10, 3);
       ctx.fillStyle = '#e0b24a'; rr(px + 7, py + 10, 18, 19, 6); ctx.fillStyle = '#b98728'; for (let k = 0; k < 3; k++) ctx.fillRect(px + 7, py + 14 + k * 5, 18, 1.6);
       ctx.fillStyle = '#3f2a18'; circ(px + 16, py + 24, 2.4); ctx.fillStyle = '#8a5a34'; poly([px + 4, py + 12, px + 16, py + 3, px + 28, py + 12]);
@@ -395,7 +459,14 @@ export function propTex(k: string, n = 0) {
       shadow(px + 16, py + 29, 13, 3);
       ctx.fillStyle = '#a37c52'; ctx.fillRect(px + 5, py + 13, 22, 16); ctx.fillStyle = '#8f3f32'; poly([px + 2, py + 14, px + 16, py + 3, px + 30, py + 14]); ctx.fillStyle = '#3f2a18'; rr(px + 11, py + 18, 10, 11, 4);
     });
-    case 'solar': return objTex(`solar-${n}`, 0, 0, 32, 32, 16, 29, (px, py) => {
+    // Tiny City's billboard, re-glazed as a solar panel; n = 1 catches the sun
+    case 'solar': if (hasSheet('c')) return packObj(`solar-${n}`, 0, 0, 32, 32, 16, 29, (px, py) => {
+      shadow(px + 16, py + 28, 14, 3);
+      pt(recol('c91', { '#ffffff': n ? '#4a79d8' : '#2f539f', '#c0cbdc': '#c0cbdc' }), px, py - 3);
+      ctx.fillStyle = '#8b9bb4'; ctx.fillRect(px + 4, py + 9, 24, 2); // cell grid
+      if (n) px2('#b9d4ff', [[px + 6, py + 4], [px + 8, py + 6], [px + 20, py + 12], [px + 22, py + 14]]);
+    });
+    return objTex(`solar-${n}`, 0, 0, 32, 32, 16, 29, (px, py) => {
       shadow(px + 16, py + 28, 14, 3);
       ctx.fillStyle = '#6d6d75'; ctx.fillRect(px + 6, py + 18, 2.5, 11); ctx.fillRect(px + 23, py + 18, 2.5, 11);
       ctx.fillStyle = '#c9ccd2'; poly([px, py + 25, px + 6.5, py + 6, px + 32, py + 6, px + 26, py + 25]);
@@ -420,7 +491,14 @@ export function propTex(k: string, n = 0) {
       const f = n / 4; ctx.fillStyle = f > 0.3 ? '#7fd44a' : '#e0a03a'; if (f > 0) ctx.fillRect(px + 10, py + 27 - 14 * f, 12, 14 * f);
       ctx.fillStyle = '#ffe08a'; poly([px + 17, py + 15, px + 13, py + 21, px + 16, py + 21, px + 15, py + 25, px + 19, py + 19, px + 16, py + 19]);
     });
-    case 'toilet': return objTex('toilet', 0, -2, 32, 32, 16, 30, (px, py) => {
+    // a narrow outhouse from Tiny Town: gable roof over a plank door
+    case 'toilet': if (hasSheet('t')) return packObj('toilet', 0, -30, 32, 32, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 12, 3);
+      pt('t67', px, py - 28);
+      pt('t85', px, py - 2);
+      px2('#fdbe53', [[px + 14, py + 4]]);
+    });
+    return objTex('toilet', 0, -2, 32, 32, 16, 30, (px, py) => {
       shadow(px + 16, py + 30, 12, 3);
       ctx.fillStyle = '#a37c52'; ctx.fillRect(px + 7, py + 7, 18, 23); ctx.fillStyle = 'rgba(60,35,15,.3)'; ctx.fillRect(px + 15.3, py + 7, 1.3, 23);
       ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(px + 19, py + 7, 6, 23);
