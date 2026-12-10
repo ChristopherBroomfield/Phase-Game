@@ -64,3 +64,20 @@ ul.tips{margin:6px 0;padding-left:19px;font-size:13.5px;line-height:1.45}
 .opt{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);background:var(--paper2);border:2px solid var(--line);border-radius:12px;padding:11px 13px;margin-top:9px;box-shadow:0 3px 0 rgba(60,40,20,.3)}
 .opt b{font-size:16px;display:block}.opt small{color:var(--soft);font-size:13px;line-height:1.35;display:block;margin-top:2px}
 .opt:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(60,40,20,.3)}
+/* character creator */
+input,select{user-select:text;-webkit-user-select:text}
+.cr{display:flex;flex-direction:column;overflow:hidden}.crb{overflow-y:auto;flex:1;min-height:0;padding:2px 2px 4px}
+.tabs{display:flex;gap:6px;margin:8px 0}
+.tab{flex:1;font:inherit;font-weight:700;font-size:14px;padding:9px 4px;border-radius:10px;border:2px solid var(--line);background:var(--paper2);color:var(--ink)}.tab.on{background:#ffe08a;border-color:#a8741a}
+.pvw{display:flex;justify-content:center}.pvw canvas{width:96px;height:96px;background:#84bd6c;border-radius:14px;border:2px solid var(--line)}
+.card label{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);margin:11px 0 5px}
+.card input[type=text],.card select{font:inherit;font-size:16px;width:100%;padding:8px 10px;border:2px solid var(--line);border-radius:10px;background:#fffaf0;color:var(--ink)}
+.card input[type=range]{width:100%;accent-color:var(--go);height:30px}
+.sws{display:flex;flex-wrap:wrap;gap:8px}
+.sw{width:38px;height:38px;border-radius:50%;border:2px solid var(--line);font-size:14px;color:var(--soft);padding:0}.sw.on{outline:3px solid #a8741a;outline-offset:2px}
+.nbr{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #e3d2a9}
+.nbr canvas{width:48px;height:48px;background:#84bd6c;border-radius:10px;flex:none}
+.nbf{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.nbf input[type=text],.nbf select{font-size:16px;padding:5px 8px}
+.nbc{display:grid;grid-template-columns:repeat(2,32px);gap:5px}
+.dot{width:32px;height:32px;border-radius:50%;border:2px solid var(--line);font-size:14px;padding:0;background:var(--paper2)}

@@ -1,7 +1,7 @@
 // Game state and rules, ported from the original HTML version.
 // Rendering lives in scenes/WorldScene.ts and menus in ui.ts; this file only talks to them through `hooks`.
 import {
-  IT, CROPS, SEEDS, DIFF, RAINP, SEAS, CW, CH, ROLES, RK, NAMES, SKIN, COL, HATC, COAT, ROOFS, SAVE_KEY, DAYLEN, RECIPES
+  IT, CROPS, SEEDS, DIFF, RAINP, SEAS, CW, CH, ROLES, RK, NAMES, SKIN, COL, HATC, COAT, ROOFS, SAVE_KEY, DAYLEN, RECIPES, UTIL
 } from './data';
 
 /* ---------- types ---------- */
@@ -20,7 +20,7 @@ export interface State {
   nd: Record<string, NeighbourDef>; look: Look; p: Player; inv: Record<string, number>; coins: number;
   can: number; canMax: number; home: { lvl: number; [k: string]: any }; npcs: Npc[]; animals: Animal[];
   rod: number; fish: boolean; ride: number | null; seed: string; hoe: boolean; faints: number; won: boolean;
-  seenHelp: boolean; dog: Dog | null; caught: Record<string, number>; wind?: number; pw?: any;
+  seenHelp: boolean; dog: Dog | null; caught: Record<string, number>; wind?: number; pw?: { on: boolean; sol: number; wnd: number } | null;
 }
 export interface Config {
   diff: number; n: number; p: Look; dog: { name: string; coat: string; patch: string; ears: number };
@@ -252,6 +252,8 @@ export function actionAt(x: number, y: number): Action | null {
     if (o.k == 'scare') return { t: 'info', msg: 'Your scarecrow, keeping watch over the field.' };
     if (o.k == 'kennel') return { t: 'info', msg: (S.dog ? S.dog.name : 'The dog') + "'s kennel." };
     if (o.k == 'store') return { t: 'store' };
+    if (o.k == 'solar' || o.k == 'turbine' || o.k == 'batt') return { t: 'info', msg: powerMsg() };
+    if (o.k == 'toilet') return { t: 'info', msg: 'The composting toilet. Not glamorous, but the crops will thank you.' };
     if (o.k == 'tree') return o.g >= 3 ? { t: 'chop' } : { t: 'info', msg: 'A sapling. Give it a few days.' };
     if (o.k == 'rock') return { t: 'mine' };
     if (o.k == 'bush') return o.b ? { t: 'pick' } : { t: 'info', msg: 'No berries on this bush yet.' };
@@ -446,6 +448,10 @@ export function newDay(msgs: string[] = []) {
     a.fed = 0;
   }
   if (h.hive && se != 3 && S.day % 2 == 0) h.honey = Math.min(2, (h.honey || 0) + 1);
+  { const r = Math.random() + (se >= 2 ? 0.2 : 0) + (S.rain ? 0.25 : 0); S.wind = r < 0.4 ? 0 : r < 0.85 ? 1 : 2; }
+  powerDay();
+  if (S.pw) { if (S.pw.on) { if (h.well) S.can = S.canMax; } else msgs.push('🔌 Too dull and still. No power today.'); }
+  if (h.toilet && S.day % 2 == 1) { add('manure', 1); msgs.push('The compost is ready: +1 💩'); }
   for (const n of S.npcs) {
     const d = ND[n.id];
     for (const k in d.sells) n.stock[k] = Math.min(d.sells[k][1], (n.stock[k] || 0) + d.sells[k][2]);
@@ -463,7 +469,7 @@ export function newDay(msgs: string[] = []) {
       add(f[0], f[1]); msgs.push(d.name + ' dug up ' + f[1] + ' ' + IT[f[0]].i + ' for you.');
     }
   }
-  if (P.food > 30 && P.drink > 30) P.hp = clamp(P.hp + 12);
+  if (P.food > 30 && P.drink > 30) P.hp = clamp(P.hp + 12 + (h.toilet ? 8 : 0));
   rt.path = []; rt.Q = []; rt.job = null; rt.fishing = null;
   hooks.dayFade();
   const wx = se == 3 ? (S.rain ? '❄️ Snow today.' : 'Cold and clear.') : (S.rain ? '🌧️ Rain today — crops are watered.' : '☀️ Dry today.');
@@ -481,7 +487,8 @@ export function sleep(passed: boolean) {
   if (S.rain && h.lvl == 1 && season() != 3) { rest -= 15; msgs.push('Rain dripped through the roof all night.'); }
   if (season() == 3 && h.lvl < 4) {
     const need = (h.lvl == 3 ? 1 : 2) - (h.blanket ? 1 : 0);
-    if (need <= 0) msgs.push('Snug under the wool blankets.');
+    if (S.pw && S.pw.on) msgs.push('The electric heater kept the cold out.');
+    else if (need <= 0) msgs.push('Snug under the wool blankets.');
     else if (cnt('wood') >= need) { add('wood', -need); msgs.push('Burned ' + need + ' 🪵 to keep warm.'); }
     else { P.hp -= [25, 18, 10][h.lvl - 1]; msgs.push('A freezing night with no firewood. ❄️'); }
   }
@@ -505,7 +512,7 @@ function faint() {
 export function update(dt: number) {
   rt.now += dt;
   S.min += (dt * 1080) / DAYLEN;
-  P.food = clamp(P.food - ((dt * 32) / DAYLEN) * D().dr * (S.home.cellar ? 0.85 : 1));
+  P.food = clamp(P.food - ((dt * 32) / DAYLEN) * D().dr * (S.home.cellar ? 0.85 : 1) * (S.pw && S.pw.on ? 0.85 : 1));
   P.drink = clamp(P.drink - ((dt * 42) / DAYLEN) * D().dr);
   if (P.food <= 0) P.hp -= dt * 0.4;
   if (P.drink <= 0) P.hp -= dt * 0.4;
@@ -702,6 +709,8 @@ export function sayLine(n: Npc) {
   if (!S.home.barrel) L.push('Put a barrel by your door. Rain fills it and saves the trek to the pond.');
   if (n.f >= 6) L.push("Glad you settled here. It's good to have a neighbour worth the name.");
   if (S.dog && Math.random() < 0.2) L.push('Good to see you, ' + S.look.name + '. And you, ' + S.dog.name + '. Who is a good dog?');
+  if (!S.home.solar && !S.home.wind) L.push('Have you seen the general store by the big pond? Solar panels and wind turbines, of all things.');
+  if (S.home.solar || S.home.wind) L.push('I saw your new contraption. Does it really keep the house warm with no fire?');
   const rk = ND[n.id].rk;
   if (rk == 'shepherd') L.push('Shear in spring or summer, never later. A sheep needs its coat for the cold.', 'Wool blankets on the bed and you will burn less wood come winter.');
   if (rk == 'fisher') L.push('Wait for the float to dip, then strike. Too early and you have nothing.', 'The fish bite slower through the ice, but they do bite.');
@@ -808,4 +817,49 @@ function upFish(dt: number) {
   if ((f.t -= dt) > 0) return;
   if (f.ph == 0) { f.ph = 1; f.k = rollFish(); f.t = f.k == 'goldcarp' ? 0.7 : f.k == 'pike' ? 0.85 : 1.1; hooks.burst('splash', f.x, f.y); }
   else { toast(f.k == 'pike' || f.k == 'goldcarp' ? 'Something big got away…' : 'It got away…'); rt.fishing = null; }
+}
+
+/* ---------- power & sanitation ---------- */
+/** Works out today's power. With keep=true it only refreshes the reading (after a purchase) without charging or draining. */
+export function powerDay(keep = false) {
+  const h = S.home;
+  if (!h.solar && !h.wind) { S.pw = null; return; }
+  const sol = (h.solar || 0) * (S.rain ? 1 : season() == 3 ? 2 : 3), wnd = h.wind ? [0, 2, 4][S.wind || 0] : 0, gen = sol + wnd, cap = (h.batt || 0) * 6;
+  let b = Math.min(cap, h.charge || 0), on: boolean;
+  if (gen >= 2) { on = true; if (!keep) b = Math.min(cap, b + gen - 2); }
+  else if (b + gen >= 2) { on = true; if (!keep) b -= 2 - gen; }
+  else { on = false; if (!keep) b = Math.min(cap, b + gen); }
+  h.charge = b; S.pw = { on, sol, wnd };
+}
+export function powerMsg() {
+  const h = S.home;
+  if (!S.pw) return 'No power yet. A solar panel or wind turbine from the store will run a heater, a cold larder and a water pump.';
+  return 'Power today: ☀️' + S.pw.sol + ' + 🌬️' + S.pw.wnd + ' of the 2 ⚡ your home needs. ' + (S.pw.on ? 'The home is powered.' : 'Not enough, so the home is dark today.') +
+    (h.batt ? ' 🔋 ' + (h.charge || 0) + '/' + h.batt * 6 + ' banked.' : ' No battery to bank the spare.');
+}
+/** Buys a store utility and sets it up by the house. */
+export function buyUtil(id: string) {
+  const u = UTIL.find(u => u.id == id)!, h = S.home;
+  if (S.coins < u.p || (h[id] || 0) >= u.max) return false;
+  S.coins -= u.p; h[id] = (h[id] || 0) + 1;
+  const put = (dx: number, dy: number, k: string) => { S.o[I(HOME.x + dx, HOME.y + dy)] = { k }; };
+  if (id == 'solar') put(h.solar == 1 ? 2 : 4, -1, 'solar');
+  else if (id == 'wind') put(6, -1, 'turbine');
+  else if (id == 'batt') put(2, 0, 'batt');
+  else if (id == 'toilet') put(-2, 0, 'toilet');
+  if (id == 'solar' || id == 'wind' || id == 'batt') { if (S.wind == null) S.wind = 1; powerDay(true); }
+  hooks.world(); save();
+  return true;
+}
+/** Applies edited looks and names from the character creator to the running game. */
+export function applyLooks(C: Config) {
+  S.look = Object.assign({}, C.p);
+  if (S.dog) Object.assign(S.dog, C.dog);
+  S.npcs.forEach((n, i) => {
+    const d = S.nd[n.id], c = C.nb[i];
+    if (!c) return;
+    d.name = c.name; d.skin = c.skin; d.shirt = c.shirt; d.hat = c.hat;
+    Object.assign(ND[n.id], { name: c.name, skin: c.skin, shirt: c.shirt, hat: c.hat });
+  });
+  hooks.world(); save();
 }

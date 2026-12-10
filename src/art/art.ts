@@ -265,6 +265,39 @@ export function propTex(k: string, n = 0) {
       shadow(px + 16, py + 29, 13, 3);
       ctx.fillStyle = '#a37c52'; ctx.fillRect(px + 5, py + 13, 22, 16); ctx.fillStyle = '#8f3f32'; poly([px + 2, py + 14, px + 16, py + 3, px + 30, py + 14]); ctx.fillStyle = '#3f2a18'; rr(px + 11, py + 18, 10, 11, 4);
     });
+    case 'solar': return objTex(`solar-${n}`, 0, 0, 32, 32, 16, 29, (px, py) => {
+      shadow(px + 16, py + 28, 14, 3);
+      ctx.fillStyle = '#6d6d75'; ctx.fillRect(px + 6, py + 18, 2.5, 11); ctx.fillRect(px + 23, py + 18, 2.5, 11);
+      ctx.fillStyle = '#c9ccd2'; poly([px, py + 25, px + 6.5, py + 6, px + 32, py + 6, px + 26, py + 25]);
+      ctx.fillStyle = '#27457f'; poly([px + 1.5, py + 24, px + 7.5, py + 7, px + 30.5, py + 7, px + 24.5, py + 24]);
+      ctx.strokeStyle = 'rgba(190,215,255,.7)'; ctx.lineWidth = 0.8; ctx.beginPath();
+      for (let k = 1; k < 4; k++) { ctx.moveTo(px + 1.5 + k * 5.8, py + 24); ctx.lineTo(px + 7.5 + k * 5.8, py + 7); }
+      ctx.moveTo(px + 4.5, py + 15.5); ctx.lineTo(px + 27.5, py + 15.5); ctx.stroke();
+      if (n) { ctx.fillStyle = 'rgba(255,255,255,.38)'; poly([px + 9, py + 8, px + 14, py + 8, px + 10, py + 20, px + 5, py + 20]); }
+    });
+    case 'turbine': return objTex('turbine', 4, -30, 28, 32, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 7, 2.5);
+      const g = ctx.createLinearGradient(px + 14, 0, px + 18, 0); g.addColorStop(0, '#dfe3e8'); g.addColorStop(1, '#9ea4ad');
+      ctx.fillStyle = g; poly([px + 14.2, py + 30, px + 15.2, py - 26, px + 16.8, py - 26, px + 17.8, py + 30]);
+      ctx.fillStyle = '#8f949c'; rr(px + 11, py + 26, 10, 4, 1.5);
+      ctx.fillStyle = '#c3c8cf'; rr(px + 12.5, py - 29, 7, 6, 2.5);
+    });
+    case 'batt': return objTex(`batt-${n}`, 0, 0, 32, 32, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 11, 3);
+      ctx.fillStyle = '#46584a'; rr(px + 7, py + 9, 18, 21, 3); ctx.fillStyle = 'rgba(0,0,0,.15)'; rr(px + 18, py + 10, 6, 19, 2);
+      ctx.fillStyle = '#2e3a31'; ctx.fillRect(px + 11, py + 6, 4, 4); ctx.fillRect(px + 18, py + 6, 4, 4);
+      ctx.fillStyle = '#1d251f'; ctx.fillRect(px + 10, py + 13, 12, 14);
+      const f = n / 4; ctx.fillStyle = f > 0.3 ? '#7fd44a' : '#e0a03a'; if (f > 0) ctx.fillRect(px + 10, py + 27 - 14 * f, 12, 14 * f);
+      ctx.fillStyle = '#ffe08a'; poly([px + 17, py + 15, px + 13, py + 21, px + 16, py + 21, px + 15, py + 25, px + 19, py + 19, px + 16, py + 19]);
+    });
+    case 'toilet': return objTex('toilet', 0, -2, 32, 32, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 12, 3);
+      ctx.fillStyle = '#a37c52'; ctx.fillRect(px + 7, py + 7, 18, 23); ctx.fillStyle = 'rgba(60,35,15,.3)'; ctx.fillRect(px + 15.3, py + 7, 1.3, 23);
+      ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(px + 19, py + 7, 6, 23);
+      ctx.fillStyle = '#6b4a2a'; poly([px + 4, py + 9, px + 16, py - 1, px + 28, py + 9]);
+      ctx.fillStyle = '#ffe08a'; circ(px + 16, py + 14, 3); ctx.fillStyle = '#a37c52'; circ(px + 17.6, py + 13.2, 2.6);
+      ctx.fillStyle = '#e8c35a'; circ(px + 22, py + 21, 1.2);
+    });
   }
   return null;
 }
@@ -423,4 +456,27 @@ export function horseTexture() {
     ctx.fillStyle = '#3b2a1a'; ctx.fillRect(cx + d * 6 - 1.5, cy - 17, 3, 11); poly([cx + d * 10 - 2, cy - 20, cx + d * 10 + 2, cy - 20, cx + d * 10, cy - 24]);
     ctx.fillStyle = '#fff'; ctx.fillRect(cx + d * 14 - 0.8, cy - 18, 1.7, 1.9); ctx.fillStyle = '#2e241c'; ctx.fillRect(cx + d * 14 - 0.3, cy - 17.6, 1, 1.2);
   });
+}
+
+/** Three-bladed rotor for the wind turbine, spun by the scene. Centre is the texture centre. */
+export function rotorTex() {
+  const key = 'rotor';
+  if (scene.textures.exists(key)) return key;
+  const t = canvasTex(key, 40, 40);
+  ctx.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    const a = k * 2.094 - Math.PI / 2;
+    ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = 3.6; ctx.beginPath(); ctx.moveTo(20, 20.6); ctx.lineTo(20 + Math.cos(a) * 17, 20.6 + Math.sin(a) * 17); ctx.stroke();
+    ctx.strokeStyle = '#f4f6f8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(20, 20); ctx.lineTo(20 + Math.cos(a) * 17, 20 + Math.sin(a) * 17); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = '#6d727a'; circ(20, 20, 3);
+  t.refresh();
+  return key;
+}
+
+/** Returns where a texture frame lives on its source canvas, for drawing previews in HTML. */
+export function framePreview(key: string, frame: string) {
+  const f = scene.textures.getFrame(key, frame);
+  return { img: f.source.image as CanvasImageSource, x: f.cutX, y: f.cutY, w: f.cutWidth, h: f.cutHeight };
 }

@@ -16,7 +16,7 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 | 1 | World, farming, stats, day/night, seasons, weather, home building, cooking, store, dog | ✅ Done |
 | 2 | Neighbours: routines, friendship, trading, requests, rescue when you faint | ✅ Done |
 | 3 | Animals (sheep, cow, horse), riding, fishing, wool and milk, cheese and fish pie, bed and blankets | ✅ Done |
-| 4 | Solar, wind and battery power; toilet and water filter; character creator | Next |
+| 4 | Solar, wind and battery power; toilet and water filter; character creator | ✅ Done |
 
 ## How to play
 
@@ -24,6 +24,8 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 - **Till**, then tap grass inside your fence to make a plot. **Seed** plants the selected seed.
 - **Fish**: once you've built a rod, tap the pond to cast, then tap again when you see ❗.
 - Build a pen, byre or stable from your home menu. Tap animals to feed, shear or milk them, and tap the horse to ride.
+- The **general store** sells solar panels, a wind turbine, batteries, a composting toilet and a water filter. A powered home (⚡ by the clock) needs no firewood and keeps food fresh for longer.
+- Change how you, your dog and the neighbours look from **🎒 Bag → 🎨 Characters**.
 - Arrow keys or WASD also work, and Space acts on the tile you're facing.
 
 ## Run it locally

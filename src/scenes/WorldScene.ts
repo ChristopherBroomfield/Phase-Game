@@ -25,7 +25,7 @@ interface NpcView { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Tex
 import { CROPS, TS } from '../data';
 import {
   groundIndex, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, propTex, TexRef,
-  charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX
+  charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex
 } from '../art/art';
 import { initUI, uiState, hud } from '../ui';
 import { dpr } from '../util';
@@ -38,6 +38,7 @@ export class WorldScene extends Phaser.Scene {
   private mapSize = '';
   private objs = new Map<number, Phaser.GameObjects.Image>();
   private bees = new Map<number, Phaser.GameObjects.Sprite>();
+  private rotors = new Map<number, Phaser.GameObjects.Image>();
   private player!: Phaser.GameObjects.Image;
   private dog!: Phaser.GameObjects.Image;
   private dogBub!: Bubble;
@@ -124,6 +125,9 @@ export class WorldScene extends Phaser.Scene {
       this.cameras.main.setBounds(0, 0, W * TS, H * TS);
       this.night.setSize(W * TS + 400, H * TS + 400).setPosition(-200, -200);
       for (const o of this.objs.values()) this.killImg(o);
+      for (const b of this.bees.values()) b.destroy();
+      for (const r of this.rotors.values()) r.destroy();
+      this.bees.clear(); this.rotors.clear();
       this.objs.clear();
     }
     this.se = season();
@@ -203,6 +207,8 @@ export class WorldScene extends Phaser.Scene {
       case 'barrel': return propTex('barrel', S.home.bw <= 0 ? 0 : Math.min(4, Math.ceil(S.home.bw / 5)));
       case 'coop': return propTex('coop', Math.min(3, S.home.eggs || 0));
       case 'hive': return propTex('hive', S.home.honey > 0 ? 1 : 0);
+      case 'solar': return propTex('solar', S.pw && S.pw.sol && !S.rain ? 1 : 0);
+      case 'batt': { const cap = (S.home.batt || 1) * 6; return propTex('batt', Math.round(Math.min(1, (S.home.charge || 0) / cap) * 4)); }
       default: return propTex(o.k);
     }
   }
@@ -211,6 +217,8 @@ export class WorldScene extends Phaser.Scene {
     const o = S.o[i], ref = this.texFor(o), cur = this.objs.get(i);
     const bee = this.bees.get(i);
     if (bee && (!o || o.k != 'hive' || this.se == 3)) { bee.destroy(); this.bees.delete(i); }
+    const rot = this.rotors.get(i);
+    if (rot && (!o || o.k != 'turbine')) { rot.destroy(); this.rotors.delete(i); }
     if (!ref) { if (cur) { this.killImg(cur); this.objs.delete(i); } return; }
     if (cur && cur.texture.key == ref.key) return;
     if (cur) this.killImg(cur);
@@ -225,6 +233,8 @@ export class WorldScene extends Phaser.Scene {
     } else if (o!.k == 'hive' && this.se != 3 && !this.bees.has(i)) {
       if (!this.anims.exists('bees')) this.anims.create({ key: 'bees', frames: this.anims.generateFrameNames('bees', { prefix: 'b', start: 0, end: 47 }), frameRate: 16, repeat: -1 });
       this.bees.set(i, this.add.sprite(x * TS, y * TS, 'bees').setOrigin(0).setDepth((y + 1) * TS).play('bees'));
+    } else if (o!.k == 'turbine' && !this.rotors.has(i)) {
+      this.rotors.set(i, this.add.image((x * 32 + 16) * U, (y * 32 - 26) * U, rotorTex()).setDepth((y + 1) * TS - 0.9));
     }
   }
 
@@ -325,6 +335,8 @@ export class WorldScene extends Phaser.Scene {
 
     if (season() != this.se) this.rebuild();
     this.animateWater(dt);
+    const spin = [0.25, 2.6, 6.5][S.wind || 0];
+    for (const r of this.rotors.values()) r.rotation += spin * dt;
     this.drawActors();
     this.drawMarks();
     this.drawLight();

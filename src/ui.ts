@@ -1,9 +1,11 @@
 // HTML interface layered over the Phaser canvas: HUD, tool bar, toasts, menus and start screens.
 // Ported from the original game, which was already built for touch screens.
-import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES } from './data';
+import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES, UTIL, SKIN, COL, HATC, COAT, NAMES, ROLES, RK } from './data';
+import { charTexture, dogTexture, framePreview, CHAR_ORIGIN } from './art/art';
 import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
-  newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH
+  newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH,
+  powerMsg, buyUtil, applyLooks, Config
 } from './game';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -62,9 +64,13 @@ acts.build = id => {
   openHome();
 };
 
-/* ---------- general store (power & sanitation arrive in a later stage) ---------- */
+/* ---------- general store ---------- */
 function openStore() {
-  let s = '<h2>🏪 General store</h2><p class="sub">You have 🪙' + S.coins + '</p>';
+  const h = S.home;
+  let s = '<h2>🏪 General store</h2><p class="sub">You have 🪙' + S.coins + '</p><h3>Power &amp; sanitation</h3>';
+  const U = UTIL.filter(u => (h[u.id] || 0) < u.max);
+  s += U.map(u => li(u.i, u.n + (h[u.id] ? ' <small>a second one</small>' : ''), u.d, B('sbuy', 'Buy 🪙' + u.p, u.id, S.coins < u.p))).join('') || '<p class="sub">You have bought the lot.</p>';
+  s += '<p class="sub">' + powerMsg() + '</p><p class="sub">A powered home needs no firewood on winter nights, keeps food fresh for longer, and pumps your bucket full each morning if you have a well.</p>';
   s += '<h3>Goods</h3>' + GOODS.map(([k, p]) => li(IT[k].i, IT[k].n, 'you have ' + cnt(k), B('gbuy', 'Buy 🪙' + p, k, S.coins < p))).join('');
   s += '<h3>Sell</h3>';
   let any = false;
@@ -75,6 +81,12 @@ function openStore() {
   open(s);
   if (was) $('sheet').scrollTop = top;
 }
+acts.sbuy = id => {
+  const u = UTIL.find(u => u.id == id)!;
+  if (!buyUtil(id)) return;
+  toast(u.n + ' delivered and set up by your house ' + u.i);
+  openStore();
+};
 acts.gbuy = k => { const p = GOODS.find(g => g[0] == k)![1]; if (S.coins < p) return; S.coins -= p; add(k, 1); openStore(); };
 acts.gsell = k => { if (cnt(k) < 1) return; add(k, -1); S.coins += Math.max(1, Math.floor((IT[k].v || 0) * 0.5)); openStore(); };
 
@@ -170,7 +182,7 @@ function openBag() {
   if (!any) s += '<p class="sub">Empty.</p>';
   if (S.rod) s += '<h3>Fish caught</h3><div class="grid">' + FISH.filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
   s += '<h3>Neighbours</h3>' + S.npcs.map(n => li('🧑‍🌾', ND[n.id].name + ' <small>' + ND[n.id].role + (n.req ? ' · has a request' : '') + '</small>', hearts(n.f, '13px'))).join('');
-  open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
+  open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('cedit', '🎨 Characters', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
 }
 acts.howto = () => {
   S.seenHelp = true;
@@ -185,10 +197,11 @@ acts.howto = () => {
     '<li>A <b>horse paddock</b> gives you a horse to ride: feed it, then tap it. Horses and cows leave <b>manure</b>; tap a growing crop to spread it for a bigger harvest.</li>' +
     '<li>A neighbour with ❗ over their head has a request. Bring what they ask for and they will pay well.</li>' +
     '<li>Tap your <b>dog</b> for a pat. It follows you everywhere and sometimes digs things up overnight.</li>' +
-    '<li>The <b>general store</b> by the big pond sells seeds and supplies, and buys anything, cheaply.</li>' +
+    '<li>The <b>general store</b> by the big pond sells seeds and supplies, plus solar panels, a wind turbine, batteries and sanitation. It buys anything, cheaply.</li>' +
+    '<li>A <b>powered</b> home (⚡ by the clock) needs no firewood, keeps food fresh for longer and pumps the well into your bucket. You need 2 ⚡ a day; a battery saves the spare.</li>' +
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +
     '<p class="sub">Keyboard: arrows or WASD to move, Space to use what you face.</p>' +
-    '<p class="sub">Coming in a later update: solar and wind power, and a character creator.</p><div class="row">' + B('close', 'Start farming') + '</div>');
+    '<p class="sub">Change how everyone looks any time from 🎒 Bag → 🎨 Characters.</p><div class="row">' + B('close', 'Start farming') + '</div>');
 };
 acts.reset = () => { close(); acts.diff(''); };
 
@@ -201,7 +214,7 @@ function wireBar() {
   $('t-drink').onclick = () => {
     if (S.can < 1) { toast('Your bucket is empty. Fill it at the pond.'); return; }
     if (P.drink >= 98) { toast("You're not thirsty."); return; }
-    S.can--; P.drink = clamp(P.drink + 25); hooks.float('💧', P.x, P.y); hud();
+    S.can--; P.drink = clamp(P.drink + (S.home.filter ? 38 : 25)); hooks.float('💧', P.x, P.y); hud();
   };
   $('t-bag').onclick = () => openBag();
 }
@@ -213,7 +226,7 @@ export function hud() {
   ($('b-drink') as HTMLElement).style.width = P.drink + '%'; ($('b-en') as HTMLElement).style.width = P.en + '%';
   const m = Math.floor(S.min), se = season();
   $('clock').textContent = SEAS[se] + ' · Day ' + S.day + ' · ' + String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(Math.floor((m % 60) / 10) * 10).padStart(2, '0') + ' ' +
-    (S.rain ? (se == 3 ? '❄️' : '🌧️') : m >= 1200 ? '🌙' : '☀️');
+    (S.rain ? (se == 3 ? '❄️' : '🌧️') : m >= 1200 ? '🌙' : '☀️') + (S.pw && S.pw.on ? ' ⚡' : '');
   $('purse').textContent = '🪙 ' + S.coins + '  🪵 ' + cnt('wood') + '  🪨 ' + cnt('stone');
   $('can-n').textContent = 'Drink ' + S.can + '/' + S.canMax;
   if (cnt(S.seed) < 1) { const alt = SEEDS.find(k => cnt(k) > 0); if (alt) S.seed = alt; }
@@ -237,7 +250,7 @@ acts.menu = () => {
   if (!uiState.hasSave) return acts.diff('');
   scr('<div class="card"><h2>🌱 Cosy Smallholding</h2><p class="sub">' + esc(S.look.name) + "'s smallholding · Day " + S.day + ' · ' + D().n + '</p>' +
     '<button class="opt" data-a="cont"><b>▶ Continue</b><small>Pick up where you left off</small></button>' +
-    '<button class="opt" data-a="diff"><b>✨ New game</b><small>Choose a difficulty and start afresh</small></button></div>');
+    '<button class="opt" data-a="diff"><b>✨ New game</b><small>Choose a difficulty and create your characters</small></button></div>');
 };
 acts.cont = () => { rt.started = true; scrClose(); if (!S.seenHelp) acts.howto(''); };
 acts.diff = () => {
@@ -249,10 +262,86 @@ acts.diff = () => {
     (rt.started || uiState.hasSave ? '<div class="row">' + B('dback', 'Back', '', false, 'alt') + '</div>' : '') + '</div>');
 };
 acts.dback = () => { rt.started ? scrClose() : acts.menu(''); };
-acts.pick = v => {
-  const C = defCfg(); C.diff = +v;
-  newGame(C); rt.started = true; uiState.hasSave = true; save(); scrClose(); acts.howto('');
+acts.pick = v => { C = defCfg(); C.diff = +v; cmode = 'new'; ctab = 'p'; creator(); };
+
+/* ---------- character creator ---------- */
+let C: Config = defCfg(), ctab = 'p', cmode: 'new' | 'edit' = 'new';
+type Who = { name: string; skin?: string; shirt?: string; hat?: string; coat?: string; patch?: string; ears?: number; [k: string]: any };
+const tgt = (k: string): Who => (k == 'p' ? C.p : k == 'dog' ? C.dog : C.nb[+k]);
+acts.cedit = () => {
+  C = defCfg(); C.p = Object.assign({}, S.look);
+  if (S.dog) C.dog = { name: S.dog.name, coat: S.dog.coat, patch: S.dog.patch, ears: S.dog.ears };
+  C.nb = S.npcs.map(n => { const d = S.nd[n.id]; return { name: d.name, role: d.role, skin: d.skin || SKIN[1], shirt: d.shirt, hat: d.hat }; });
+  C.n = C.nb.length; cmode = 'edit'; ctab = 'p'; close(); creator();
 };
+function creator() {
+  uiState.stage = 'creator';
+  const old = document.querySelector('#screen .crb'), top = old ? old.scrollTop : 0;
+  const sw = (k: string, key: string, list: string[]) => '<div class="sws">' + list.map(c => '<button class="sw' + (tgt(k)[key] == c ? ' on' : '') + '" style="background:' + (c || 'transparent') + '" data-a="sw" data-v="' + k + '|' + key + '|' + c + '" aria-label="' + key + '">' + (c ? '' : '✕') + '</button>').join('') + '</div>';
+  let s = '<div class="card cr"><h2>' + (cmode == 'new' ? 'Who lives here?' : 'Characters') + '</h2><div class="tabs">' +
+    [['p', 'You'], ['dog', 'Dog'], ['nb', 'Neighbours']].map(([k, l]) => '<button class="tab' + (ctab == k ? ' on' : '') + '" data-a="tab" data-v="' + k + '">' + l + '</button>').join('') + '</div><div class="crb">';
+  if (ctab == 'p') s += '<div class="pvw"><canvas data-pv="p" width="192" height="192"></canvas></div><label>Name</label><input type="text" data-f="p|name" maxlength="14" value="' + esc(C.p.name) + '"><label>Skin</label>' + sw('p', 'skin', SKIN) + '<label>Shirt</label>' + sw('p', 'shirt', COL) + '<label>Hat</label>' + sw('p', 'hat', HATC);
+  else if (ctab == 'dog') s += '<div class="pvw"><canvas data-pv="dog" width="192" height="192"></canvas></div><label>Name</label><input type="text" data-f="dog|name" maxlength="14" value="' + esc(C.dog.name) + '"><label>Coat</label>' + sw('dog', 'coat', COAT) +
+    '<label>Patches</label>' + sw('dog', 'patch', ['', '#f3ede2', '#2e2a28', '#8a5a34', '#d98a3d', '#b7b2ab']) +
+    '<label>Ears</label><div class="row" style="margin-top:0">' + B('ears', 'Floppy', '0', false, C.dog.ears ? 'alt' : '') + B('ears', 'Pointy', '1', false, C.dog.ears ? '' : 'alt') + '</div>';
+  else {
+    if (cmode == 'new') s += '<label>Neighbours: <span id="nlab">' + C.n + '</span></label><input type="range" min="1" max="15" value="' + C.n + '" data-f="n"><p class="sub">More neighbours means a bigger map, more ponds and more people to trade with.</p>';
+    for (let i = 0; i < C.n; i++) {
+      const d = C.nb[i];
+      s += '<div class="nbr"><canvas data-pv="' + i + '" width="96" height="96"></canvas><div class="nbf"><input type="text" data-f="' + i + '|name" maxlength="14" value="' + esc(d.name) + '">' +
+        (cmode == 'new' ? '<select data-f="' + i + '|role">' + RK.map(r => '<option value="' + r + '"' + (r == d.role ? ' selected' : '') + '>' + ROLES[r].title + '</option>').join('') + '</select>' : '<small class="sub">' + ROLES[d.role].title + '</small>') + '</div>' +
+        '<div class="nbc"><button class="dot" style="background:' + d.skin + '" data-a="cyc" data-v="' + i + '|skin" aria-label="Skin"></button><button class="dot" style="background:' + d.shirt + '" data-a="cyc" data-v="' + i + '|shirt" aria-label="Shirt"></button>' +
+        '<button class="dot" style="background:' + d.hat + '" data-a="cyc" data-v="' + i + '|hat" aria-label="Hat"></button><button class="dot" data-a="dice" data-v="' + i + '" aria-label="Randomise">🎲</button></div></div>';
+    }
+    s += '<p class="sub">Tap the dots to change skin, shirt and hat. 🎲 shuffles the look.</p>';
+  }
+  s += '</div><div class="row">' + B('cback', cmode == 'new' ? 'Back' : 'Cancel', '', false, 'alt') + B('go', cmode == 'new' ? '🌱 Start farming' : 'Save') + '</div></div>';
+  scr(s);
+  const nb = document.querySelector('#screen .crb');
+  if (nb) nb.scrollTop = top;
+  previews();
+}
+/** Draws each preview from the same textures the game uses, so what you pick is what you get. */
+function previews() {
+  document.querySelectorAll<HTMLCanvasElement>('#screen canvas[data-pv]').forEach(c => {
+    const k = c.dataset.pv!, g = c.getContext('2d')!;
+    g.clearRect(0, 0, c.width, c.height);
+    g.imageSmoothingQuality = 'high';
+    if (k == 'dog') {
+      const f = framePreview(dogTexture(C.dog.coat, C.dog.patch, C.dog.ears), 'i0'), sc = (c.width * 0.8) / f.w;
+      g.drawImage(f.img, f.x, f.y, f.w, f.h, (c.width - f.w * sc) / 2, (c.height - f.h * sc) / 2 + c.height * 0.04, f.w * sc, f.h * sc);
+    } else {
+      const o = tgt(k), f = framePreview(charTexture(o.skin!, o.shirt!, o.hat!), 'idle'), sc = (c.height * 0.95) / f.h;
+      g.drawImage(f.img, f.x, f.y, f.w, f.h, c.width / 2 - f.w * sc * CHAR_ORIGIN[0], c.height * 0.06, f.w * sc, f.h * sc);
+    }
+  });
+}
+acts.tab = v => { ctab = v; creator(); };
+acts.sw = v => { const [k, key, c] = v.split('|'); tgt(k)[key] = c; creator(); };
+acts.ears = v => { C.dog.ears = +v; creator(); };
+acts.cyc = v => {
+  const [k, key] = v.split('|'), L = key == 'skin' ? SKIN : key == 'shirt' ? COL : HATC, o = tgt(k);
+  o[key] = L[(L.indexOf(o[key]) + 1) % L.length]; creator();
+};
+acts.dice = k => { const o = tgt(k); o.skin = SKIN[Math.floor(Math.random() * SKIN.length)]; o.shirt = COL[Math.floor(Math.random() * COL.length)]; o.hat = HATC[Math.floor(Math.random() * HATC.length)]; creator(); };
+acts.cback = () => { cmode == 'new' ? acts.diff('') : scrClose(); };
+acts.go = () => {
+  const nm = (t: string, d: string) => esc(t).trim().slice(0, 14) || d;
+  C.p.name = nm(C.p.name, 'Farmer'); C.dog.name = nm(C.dog.name, 'Patch');
+  C.nb.forEach((d, i) => (d.name = nm(d.name, NAMES[i])));
+  if (cmode == 'new') { newGame(C); rt.started = true; uiState.hasSave = true; save(); scrClose(); acts.howto(''); return; }
+  applyLooks(C); scrClose();
+};
+function wireCreator() {
+  $('screen').addEventListener('input', e => {
+    const el = e.target as HTMLInputElement, f = el.dataset.f;
+    if (!f) return;
+    if (f == 'n') { C.n = +el.value; $('nlab').textContent = String(C.n); return; }
+    const [k, key] = f.split('|');
+    tgt(k)[key] = el.value;
+  });
+  $('screen').addEventListener('change', e => { if ((e.target as HTMLElement).dataset.f == 'n') creator(); });
+}
 
 /* ---------- wiring ---------- */
 export function initUI() {
@@ -262,6 +351,7 @@ export function initUI() {
   ui.openStore = openStore;
   ui.openTalk = n => openTalk(n);
   wireBar();
+  wireCreator();
   $('modal').addEventListener('click', e => {
     const t = e.target as HTMLElement;
     if (t.id == 'modal') { close(); return; }

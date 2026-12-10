@@ -56,3 +56,12 @@ export const RECIPES: { id: string; c: Record<string, number>; w: number }[] = [
   { id: 'cheese', c: { milk: 2 }, w: 0 },
   { id: 'fishpie', c: { fish: 1, potato: 1 }, w: 1 }
 ];
+
+/** Power and sanitation sold at the general store. */
+export const UTIL = [
+  { id: 'solar', i: '☀️', n: 'Solar panel', d: '3 ⚡ on a dry day, 1 in rain. Less in winter.', p: 60, max: 2 },
+  { id: 'wind', i: '🌬️', n: 'Wind turbine', d: 'Up to 4 ⚡ when it blows, day or night. Windier in autumn and winter.', p: 75, max: 1 },
+  { id: 'batt', i: '🔋', n: 'Battery', d: 'Banks 6 ⚡ of spare power for still, dull days.', p: 50, max: 2 },
+  { id: 'toilet', i: '🚽', n: 'Composting toilet', d: 'Better health each morning, and compost for the crops every other day.', p: 45, max: 1 },
+  { id: 'filter', i: '🚰', n: 'Water filter', d: 'Clean water. Every drink quenches more.', p: 30, max: 1 }
+];
