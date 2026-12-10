@@ -2,6 +2,25 @@ import Phaser from 'phaser';
 import {
   S, P, W, H, HOME, ND, rt, hooks, I, hash, land, season, update as tick, tapWorld, useFacing, Obj
 } from '../game';
+
+/** An emoji in a little paper speech bubble. */
+class Bubble {
+  bg: Phaser.GameObjects.Image;
+  tx: Phaser.GameObjects.Text;
+  constructor(scene: Phaser.Scene) {
+    this.bg = scene.add.image(0, 0, 'bubble').setOrigin(0.5, 1).setDepth(BIG + 2);
+    this.tx = scene.add.text(0, 0, '', { fontSize: '24px' }).setOrigin(0.5, 0.5).setDepth(BIG + 2).setResolution(2);
+  }
+  show(on: boolean, x = 0, y = 0, t = '') {
+    this.bg.setVisible(on); this.tx.setVisible(on);
+    if (!on) return;
+    this.bg.setPosition(x, y);
+    this.tx.setText(t).setPosition(x, y - 25);
+    this.tx.setColor(t == '❗' ? '#b5442e' : '#000');
+  }
+  destroy() { this.bg.destroy(); this.tx.destroy(); }
+}
+interface NpcView { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bub: Bubble }
 import { CROPS, TS } from '../data';
 import {
   groundIndex, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, propTex, TexRef,
@@ -20,7 +39,8 @@ export class WorldScene extends Phaser.Scene {
   private bees = new Map<number, Phaser.GameObjects.Sprite>();
   private player!: Phaser.GameObjects.Image;
   private dog!: Phaser.GameObjects.Image;
-  private dogBub!: Phaser.GameObjects.Text;
+  private dogBub!: Bubble;
+  private npcViews = new Map<string, NpcView>();
   private fences!: Phaser.GameObjects.Graphics;
   private marks!: Phaser.GameObjects.Graphics;
   private night!: Phaser.GameObjects.Rectangle;
@@ -44,7 +64,8 @@ export class WorldScene extends Phaser.Scene {
     this.marks = this.add.graphics().setScale(U).setDepth(2);
     this.player = this.add.image(0, 0, '__DEFAULT').setOrigin(CHAR_ORIGIN[0], CHAR_ORIGIN[1]);
     this.dog = this.add.image(0, 0, '__DEFAULT').setOrigin(DOG_ORIGIN[0], DOG_ORIGIN[1]);
-    this.dogBub = this.add.text(0, 0, '🐾', { fontSize: '26px' }).setOrigin(0.5, 1).setDepth(BIG + 2).setVisible(false);
+    this.dogBub = new Bubble(this);
+    this.dogBub.show(false);
     this.night = this.add.rectangle(0, 0, 10, 10, 0xffffff).setOrigin(0).setDepth(BIG).setBlendMode(Phaser.BlendModes.MULTIPLY);
     this.lamp = this.add.image(0, 0, 'lamp').setBlendMode(Phaser.BlendModes.ADD).setDepth(BIG + 1).setScale(2.6).setAlpha(0);
     this.makeBursts();
@@ -103,7 +124,22 @@ export class WorldScene extends Phaser.Scene {
     this.player.setTexture(charTexture(S.look.skin, S.look.shirt, S.look.hat), 'idle');
     if (S.dog) this.dog.setTexture(dogTexture(S.dog.coat, S.dog.patch, S.dog.ears), 'i0');
     this.dog.setVisible(!!S.dog);
+    this.buildNpcs();
     hud();
+  }
+
+  private buildNpcs() {
+    for (const v of this.npcViews.values()) { v.img.destroy(); v.label.destroy(); v.bub.destroy(); }
+    this.npcViews.clear();
+    for (const n of S.npcs) {
+      const d = ND[n.id];
+      const img = this.add.image(0, 0, charTexture(d.skin, d.shirt, d.hat), 'idle').setOrigin(CHAR_ORIGIN[0], CHAR_ORIGIN[1]);
+      const label = this.add.text(0, 0, d.name, {
+        fontFamily: 'ui-rounded,system-ui,sans-serif', fontStyle: '700', fontSize: '18px', color: '#ffffff', stroke: '#281c10', strokeThickness: 5
+      }).setOrigin(0.5, 1).setDepth(BIG + 2).setResolution(2);
+      const bub = new Bubble(this);
+      this.npcViews.set(n.id, { img, label, bub });
+    }
   }
 
   private groundName(x: number, y: number) {
@@ -289,7 +325,21 @@ export class WorldScene extends Phaser.Scene {
       const DR = rt.DR;
       const df = DR.moving ? 'w' + (Math.floor(((now * 16) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'i' + (Math.floor(((now * 6) / (Math.PI * 2)) * 6) % 6);
       this.dog.setFrame(df).setFlipX(d.dir < 0).setPosition((d.x * 32 + 16) * U, (d.y * 32 + 29) * U).setDepth((Math.round(d.y) + 1) * TS - 0.6);
-      this.dogBub.setVisible(!!DR.bub).setPosition((d.x * 32 + 16) * U, (d.y * 32 - 2) * U);
+      this.dogBub.show(!!DR.bub, (d.x * 32 + 16) * U, (d.y * 32 + 4) * U, DR.bub?.t);
+    }
+    for (const n of S.npcs) {
+      const v = this.npcViews.get(n.id);
+      if (!v) continue;
+      const vis = !n.in, r = rt.R[n.id];
+      v.img.setVisible(vis); v.label.setVisible(vis);
+      if (!vis) { v.bub.show(false); continue; }
+      const f = r.moving ? 'w' + (Math.floor(((now * 14) / (Math.PI * 2)) * WALK_FRAMES + n.x * 3) % WALK_FRAMES) : 'idle';
+      const x = (n.x * 32 + 16) * U;
+      v.img.setFrame(f).setFlipX(n.dir < 0).setPosition(x, (n.y * 32 + 28) * U).setDepth((Math.round(n.y) + 1) * TS - 0.5);
+      v.label.setPosition(x, (n.y * 32 - 6) * U);
+      if (r.bub) v.bub.show(true, x, (n.y * 32 - 17) * U, r.bub.t);
+      else if (n.req) v.bub.show(true, x, (n.y * 32 - 17 + Math.sin(now * 4) * 2) * U, '❗');
+      else v.bub.show(false);
     }
   }
 

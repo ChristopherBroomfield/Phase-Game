@@ -45,12 +45,15 @@ export let W = 54, H = 40;
 export let HOME = { x: 10, y: 24 }, POND = { x: 26, y: 17 };
 export let ND: Record<string, NeighbourDef & Record<string, any>> = {};
 
-type Job = { x?: number; y?: number; dog?: number; tries: number };
+type Job = { x?: number; y?: number; dog?: number; n?: string; tries: number };
+/** Per-neighbour runtime state (not saved). */
+export interface NpcRt { path: number[][]; wait: number; task: null | { type: string; x: number; y: number }; work: number; bub: null | { t: string; ttl: number }; greet: number; moving: boolean }
 export const rt = {
   path: [] as number[][], Q: [] as Job[], job: null as Job | null, busy: 0,
   act: null as null | { x: number; y: number; t: number },
   now: 0, keys: {} as Record<string, boolean>, face: [0, 1], started: false,
   DR: { path: [] as number[][], t: 0, hold: 0, moving: false, bub: null as null | { t: string; ttl: number } },
+  R: {} as Record<string, NpcRt>,
   warnF: false, warnD: false
 };
 
@@ -102,7 +105,7 @@ export function newGame(C: Config) {
     { bread: 1, berry: 2, potato_seed: 3, carrot_seed: 2, wheat_seed: 1 }
   ][df] as Record<string, number>;
   S = {
-    v: 1, diff: df, day: 1, min: 360, rain: false, g: [], o: [], W: 0, H: 0, hp: { x: 0, y: 0 }, pond: { x: 0, y: 0 }, nd: {},
+    v: 2, diff: df, day: 1, min: 360, rain: false, g: [], o: [], W: 0, H: 0, hp: { x: 0, y: 0 }, pond: { x: 0, y: 0 }, nd: {},
     look: Object.assign({}, C.p),
     p: { x: 0, y: 0, dir: 1, hp: 100, food: [85, 75, 65][df], drink: [85, 75, 65][df], en: 100 },
     inv, coins: [25, 12, 5][df], can: 6, canMax: 10,
@@ -166,7 +169,7 @@ function gen(C: Config) {
     }
     const stock: Record<string, number> = {};
     for (const k in rl.sells) stock[k] = rl.sells[k][0];
-    S.npcs.push({ id, x: d.hx, y: d.hy + 2, dir: 1, f: 0, talk: false, gift: false, tr: false, stock, purse: 40, can: 6, in: true, req: null, help: -9, plots });
+    S.npcs.push({ id, x: d.hx, y: d.hy + 2, dir: 1, f: 0, talk: false, gift: false, tr: false, stock, purse: 40, can: 6, in: false, req: null, help: -9, plots });
   }
 }
 
@@ -175,6 +178,9 @@ export function boot() {
   for (const id in S.nd) { const d = S.nd[id], r = ROLES[d.role]; ND[id] = Object.assign({}, r, d, { role: r.title, rk: d.role }); }
   rt.DR = { path: [], t: 0, hold: 0, moving: false, bub: null };
   S.caught = S.caught || {};
+  if (S.v < 2) { for (const n of S.npcs) n.in = false; S.v = 2; } // stage 1 saves kept neighbours indoors
+  rt.R = {};
+  for (const n of S.npcs) rt.R[n.id] = { path: [], wait: Math.random() * 2, task: null, work: 0, bub: null, greet: 0, moving: false };
   ensureStore();
   P = S.p; rt.path = []; rt.Q = []; rt.job = null; rt.busy = 0; rt.act = null;
   hooks.world();
@@ -268,10 +274,11 @@ export function actionAt(x: number, y: number): Action | null {
   return null;
 }
 
-export const ui = { openHome: () => {}, openStore: () => {} };
+export const ui = { openHome: () => {}, openStore: () => {}, openTalk: (_n: Npc) => {} };
 
 function doAct(j: Job, tx: number, ty: number) {
   if (j.dog) { petDog(); return false; }
+  if (j.n) { ui.openTalk(npc(j.n)); return false; }
   const a = actionAt(tx, ty);
   if (!a) return false;
   const i = I(tx, ty), o = S.o[i]!;
@@ -281,7 +288,7 @@ function doAct(j: Job, tx: number, ty: number) {
     case 'info': toast(a.msg!); return false;
     case 'home': ui.openHome(); return false;
     case 'store': ui.openStore(); return false;
-    case 'knock': toast(ND[a.own!].name + "'s place. Nobody's in."); return false;
+    case 'knock': toast(npc(a.own!).in ? ND[a.own!].name + ' is asleep.' : ND[a.own!].name + "'s place. Nobody's in."); return false;
     case 'till': if (!tire(3)) return false; S.g[i] = 3; fl('⛏️', tx, ty); hooks.burst('dirt', tx, ty); break;
     case 'plant': { add(S.seed, -1); const t = IT[S.seed].seed!; S.o[i] = { k: 'crop', t, s: 0, w: S.rain ? 1 : 0, d: 0, own: 'p' }; fl(IT[t].i, tx, ty); hooks.burst('dirt', tx, ty); break; }
     case 'water': S.can--; o.w = 1; fl('💧', tx, ty); hooks.burst('splash', tx, ty); break;
@@ -351,11 +358,17 @@ function upDog(dt: number) {
 export function tapWorld(wx: number, wy: number) {
   const T = 32;
   if (S.dog && Math.abs(S.dog.x * T + 16 - wx) < 15 && Math.abs(S.dog.y * T + 16 - wy) < 15) { rt.Q = [{ dog: 1, tries: 0 }]; rt.job = null; rt.path = []; return; }
+  for (const n of S.npcs) {
+    if (n.in) continue;
+    if (Math.abs(n.x * T + 16 - wx) < 20 && Math.abs(n.y * T + 8 - wy) < 26) { rt.Q = [{ n: n.id, tries: 0 }]; rt.job = null; rt.path = []; rt.R[n.id].wait = 3; return; }
+  }
   tapTile(Math.floor(wx / T), Math.floor(wy / T));
 }
 
 export function useFacing() {
   const px = Math.round(P.x), py = Math.round(P.y);
+  const n = S.npcs.find(n => !n.in && Math.hypot(n.x - px, n.y - py) < 1.6);
+  if (n) { rt.Q = [{ n: n.id, tries: 0 }]; rt.job = null; return; }
   tapTile(px + rt.face[0], py + rt.face[1]);
 }
 
@@ -368,6 +381,7 @@ function upPlayer(dt: number) {
   const job = rt.job;
   if (job) {
     let tx = job.x!, ty = job.y!;
+    if (job.n) { const n = npc(job.n); if (n.in) { rt.Q.shift(); rt.job = null; return; } tx = Math.round(n.x); ty = Math.round(n.y); rt.R[n.id].wait = 2.5; }
     if (job.dog) { if (!S.dog) { rt.Q.shift(); rt.job = null; return; } tx = Math.round(S.dog.x); ty = Math.round(S.dog.y); rt.DR.hold = 2.5; }
     const done = () => { rt.Q.shift(); rt.job = null; };
     if (Math.abs(px - tx) + Math.abs(py - ty) <= 1) { if (!doAct(job, tx, ty)) done(); }
@@ -391,13 +405,11 @@ export function newDay(msgs: string[] = []) {
     const o = S.o[i];
     if (!o) continue;
     if (o.k == 'crop') {
-      // Neighbours tend their own plots. They come to life in stage 2; until then their crops simply grow.
-      const theirs = o.own != 'p';
       if (!prevWinter) {
-        if (o.w || theirs) { o.s++; o.d = 0; if (theirs && o.s > CROPS[o.t].days) o.s = 0; }
+        if (o.w) { o.s++; o.d = 0; }
         else if (++o.d >= D().dry && o.s < CROPS[o.t].days) { S.o[i] = null; continue; }
       }
-      o.w = ((S.rain || (S.home.irrig && o.own == 'p') || theirs) && se != 3) ? 1 : 0;
+      o.w = ((S.rain || (S.home.irrig && o.own == 'p')) && se != 3) ? 1 : 0;
     } else if (o.k == 'bush') { if (!o.b && se != 3 && ++o.t >= 2) o.b = 1; }
     else if (o.k == 'tree' && o.g < 3) o.g++;
   }
@@ -410,6 +422,15 @@ export function newDay(msgs: string[] = []) {
   if (S.rain && h.barrel && se != 3) h.bw = Math.min(20, h.bw + 10);
   if (h.coop) h.eggs = Math.min(3, h.eggs + 1);
   if (h.hive && se != 3 && S.day % 2 == 0) h.honey = Math.min(2, (h.honey || 0) + 1);
+  for (const n of S.npcs) {
+    const d = ND[n.id];
+    for (const k in d.sells) n.stock[k] = Math.min(d.sells[k][1], (n.stock[k] || 0) + d.sells[k][2]);
+    n.purse = Math.min(60, n.purse + 10); n.talk = n.gift = n.tr = false; n.in = false; n.x = d.hx; n.y = d.hy + 2; n.can = 6;
+    if (n.req && S.day - n.req.d > 3) n.req = null;
+    if (!n.req && Math.random() < 0.3) n.req = { it: pick(d.asks), q: 2 + rnd(3), d: S.day };
+    const r = rt.R[n.id];
+    r.path = []; r.task = null; r.work = 0; r.wait = Math.random() * 3;
+  }
   if (S.dog) {
     const d = S.dog;
     d.pet = 0; d.x = HOME.x + 1; d.y = HOME.y + 2; rt.DR.path = [];
@@ -447,13 +468,14 @@ export function sleep(passed: boolean) {
 
 function faint() {
   S.faints++;
-  const lost = Math.floor(S.coins * D().lose), who = pick(Object.values(ND)).name;
+  const best = S.npcs.slice().sort((a, b) => b.f - a.f)[0], lost = Math.floor(S.coins * D().lose), who = ND[best.id].name;
+  best.f = clamp(best.f + 1, 0, 10);
   S.coins -= lost;
   P.hp = 50; P.food = 50; P.drink = 50; P.en = 60; P.x = HOME.x; P.y = HOME.y + 2;
   newDay();
   hooks.open('<h2>You collapsed…</h2><p>' + who + ' found you, carried you home and sat with you through the night with soup and water.</p>' +
     (lost ? '<p class="sub">You dropped ' + lost + ' 🪙 somewhere along the way.</p>' : '') +
-    '<p class="sub">Keep an eye on 🍽️ and 💧.</p><div class="row"><button class="b" data-a="close">Back on your feet</button></div>');
+    '<p class="sub">Keep an eye on 🍽️ and 💧. Neighbours will help if you ask.</p><div class="row"><button class="b" data-a="close">Back on your feet</button></div>');
 }
 
 export function update(dt: number) {
@@ -468,6 +490,7 @@ export function update(dt: number) {
   if (P.hp <= 0) { faint(); return; }
   if (S.min >= 1440) { sleep(true); return; }
   upPlayer(dt);
+  for (const n of S.npcs) upNpc(n, dt);
   upDog(dt);
 }
 
@@ -549,3 +572,98 @@ export function hintText() {
 }
 
 export { SEAS };
+
+/* ---------- neighbours ---------- */
+const EMO: Record<string, string> = { harvest: '🧺', plant: '🌱', water: '💧', refill: '🪣', chop: '🪓', mine: '⛏️', fishn: '🎣' };
+function nearWater(x: number, y: number) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => inb(x + a, y + b) && S.g[I(x + a, y + b)] == 2); }
+function think(n: Npc, r: NpcRt) {
+  const d = ND[n.id], nx = Math.round(n.x), ny = Math.round(n.y), hr = S.min / 60, winter = season() == 3;
+  const go = (type: string, tx: number, ty: number, goal?: (x: number, y: number) => boolean) => {
+    const pa = bfs(nx, ny, goal || ((x, y) => Math.abs(x - tx) + Math.abs(y - ty) <= 1));
+    if (!pa) { r.wait = 2; return; }
+    r.task = { type, x: tx, y: ty }; r.path = pa;
+  };
+  if (hr >= 21) { go('home', d.hx, d.hy + 2, (x, y) => x == d.hx && y == d.hy + 2); return; }
+  let dry: number[] | null = null;
+  for (const i of n.plots) {
+    const c = S.o[i], x = i % W, y = (i / W) | 0;
+    if (c && c.k == 'crop' && c.s >= CROPS[c.t].days) { go('harvest', x, y); return; }
+    if (!c && !winter) { go('plant', x, y); return; }
+    if (c && c.k == 'crop' && !c.w && !winter && !dry) dry = [x, y];
+  }
+  if (dry) { if (n.can > 0) go('water', dry[0], dry[1]); else go('refill', 0, 0, nearWater); return; }
+  const roll = Math.random();
+  if (roll < 0.4 && d.task == 'fishn') { go('fishn', 0, 0, nearWater); return; }
+  if (roll < 0.4 && (d.task == 'chop' || d.task == 'mine')) {
+    const kind = d.task == 'chop' ? 'tree' : 'rock', c: number[][] = [];
+    for (let y = d.hy - 9; y <= d.hy + 12; y++) for (let x = d.hx - 10; x <= d.hx + 12; x++) if (inb(x, y)) {
+      const o = S.o[I(x, y)];
+      if (o && o.k == kind && (kind == 'rock' || o.g >= 3)) c.push([x, y]);
+    }
+    if (c.length) { const [x, y] = pick(c); go(kind == 'tree' ? 'chop' : 'mine', x, y); return; }
+  }
+  if (roll < 0.75) {
+    let tx = d.hx + rnd(11) - 4, ty = d.hy + 2 + rnd(8) - 2;
+    if (Math.random() < 0.18) { const o = pick([[HOME.x + 1, HOME.y + 2], [POND.x, POND.y + 5], ...Object.values(ND).map(e => [e.hx + 1, e.hy + 2])]); tx = o[0]; ty = o[1]; }
+    if (walk(tx, ty)) go('stroll', tx, ty, (x, y) => x == tx && y == ty); else r.wait = 1;
+    return;
+  }
+  r.wait = 2 + Math.random() * 3;
+}
+function finish(n: Npc, r: NpcRt) {
+  const t = r.task!, d = ND[n.id], i = I(t.x, t.y), c = S.o[i];
+  r.task = null; r.wait = 0.4 + Math.random();
+  const stock = (k: string, q: number) => { const m = d.sells[k] ? d.sells[k][1] : 8; n.stock[k] = Math.min(m, (n.stock[k] || 0) + q); };
+  if (t.type == 'harvest' && c && c.k == 'crop') { S.o[i] = null; stock(c.t, 2); hooks.tile(i); }
+  else if (t.type == 'plant' && !c) { S.o[i] = { k: 'crop', t: d.crop, s: 0, w: S.rain ? 1 : 0, d: 0, own: n.id }; hooks.tile(i); }
+  else if (t.type == 'water' && c && c.k == 'crop') { c.w = 1; n.can--; hooks.tile(i); }
+  else if (t.type == 'refill') n.can = 6;
+  else if (t.type == 'chop') stock('wood', 1);
+  else if (t.type == 'mine') stock('stone', 1);
+  else if (t.type == 'fishn') stock('fish', 1);
+}
+function upNpc(n: Npc, dt: number) {
+  const r = rt.R[n.id];
+  if (n.in) return;
+  r.moving = false;
+  if (r.bub && (r.bub.ttl -= dt) <= 0) r.bub = null;
+  r.greet -= dt;
+  if (r.greet <= 0 && Math.hypot(n.x - P.x, n.y - P.y) < 2.2) { r.greet = 25; r.bub = { t: '👋', ttl: 1.6 }; }
+  if (r.wait > 0) { r.wait -= dt; return; }
+  if (r.work > 0) { if ((r.work -= dt) <= 0) finish(n, r); return; }
+  if (r.path.length) { moveAlong(n, r.path, 2.5, dt); r.moving = true; return; }
+  if (r.task) {
+    const t = r.task;
+    if (t.type == 'home') { n.in = true; r.task = null; return; }
+    if (t.type == 'stroll') { r.task = null; r.wait = 1 + Math.random() * 3; return; }
+    if (t.type != 'refill' && t.type != 'fishn' && Math.abs(t.x - n.x) > 0.4) n.dir = t.x > n.x ? 1 : -1;
+    r.work = 1.1; r.bub = { t: EMO[t.type], ttl: 1.1 };
+    return;
+  }
+  think(n, r);
+}
+
+/* ---------- trading & friendship ---------- */
+export const sellP = (n: Npc, k: string) => Math.max(1, Math.ceil((IT[k].v || 0) * 1.5 * (1 - 0.03 * n.f)));
+export const buyP = (n: Npc, k: string) => Math.max(1, Math.floor((IT[k].v || 0) * (ND[n.id].wants.includes(k) ? 1.1 : 0.6) * (1 + 0.03 * n.f)));
+export const reward = (q: { it: string; q: number }) => Math.ceil((IT[q.it].v || 0) * q.q * 1.6) + 2;
+export function sayLine(n: Npc) {
+  const se = season(), hr = S.min / 60, L: string[] = [];
+  if (S.rain && se != 3) L.push('Good rain for the crops. Saves us all a walk to the pond.');
+  if (se == 3) L.push("Nothing grows in the cold. I hope your larder's full and your woodpile's high.");
+  if (se == 2) L.push("Winter's close. Put food by and keep some firewood back for the nights.");
+  if (se == 1) L.push('Dry old summer. Miss a few days of watering and the crops give up.');
+  if (hr >= 19) L.push("Getting late. Don't work yourself into the ground.");
+  if (S.home.lvl == 1) L.push("That roof of yours leaks, doesn't it? Eight lengths of wood would see it right.");
+  if (!S.home.barrel) L.push('Put a barrel by your door. Rain fills it and saves the trek to the pond.');
+  if (n.f >= 6) L.push("Glad you settled here. It's good to have a neighbour worth the name.");
+  if (S.dog && Math.random() < 0.2) L.push('Good to see you, ' + S.look.name + '. And you, ' + S.dog.name + '. Who is a good dog?');
+  const rk = ND[n.id].rk;
+  if (rk == 'shepherd') L.push('Shear in spring or summer, never later. A sheep needs its coat for the cold.', 'Wool blankets on the bed and you will burn less wood come winter.');
+  if (rk == 'fisher') L.push('Wait for the float to dip, then strike. Too early and you have nothing.', 'The fish bite slower through the ice, but they do bite.');
+  if (rk == 'gardener') L.push('Muck on the soil, that is the secret. I will take any manure you can spare.', 'A scarecrow and a bit of manure and you will hardly carry the harvest home.');
+  if (rk == 'woodcutter') L.push('Three good swings fells a tree. I sell wood if your arms are tired.', 'A hot stew or a fresh loaf, now that I would pay well for.', 'Saplings come up on their own. Leave them a few days.');
+  if (rk == 'baker') L.push("Two sheaves of wheat makes a loaf, once you've a stove to bake it.", 'Carrots and eggs. Those are what I am always short of.', 'I have seed to spare if you want to try wheat or potatoes.');
+  if (rk == 'mason') L.push('A well saves a deal of walking. Twelve stone and a bit of timber.', 'There is good stone in the grey rocks, if you have the energy to break it.', 'Bring me carrots or wheat and I will see you right.');
+  return pick(L);
+}

@@ -341,6 +341,11 @@ export function buildFxTextures() {
   shape('petal', 5, 4, () => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(2.5, 2, 2.2, 1.4, 0, 0, 7); ctx.fill(); });
   shape('chip', 4, 3, () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 4, 3); });
   shape('spark', 9, 9, () => { ctx.fillStyle = '#fff'; poly([4.5, 0, 5.5, 3.5, 9, 4.5, 5.5, 5.5, 4.5, 9, 3.5, 5.5, 0, 4.5, 3.5, 3.5]); });
+  // speech bubble behind emoji
+  shape('bubble', 24, 22, () => {
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; rr(2, 2, 22, 16, 7);
+    ctx.fillStyle = '#fffaf0'; rr(1, 1, 22, 16, 7); poly([9, 16, 15, 16, 12, 21]);
+  });
   // bees buzzing around a hive: 48 frames of three bees on looping paths
   const BF = 48, bt = canvasTex('bees', 32 * BF, 32);
   for (let f = 0; f < BF; f++) {

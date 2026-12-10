@@ -3,7 +3,7 @@
 import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES } from './data';
 import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
-  newGame, defCfg, save, load
+  newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc
 } from './game';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -75,6 +75,77 @@ function openStore() {
 acts.gbuy = k => { const p = GOODS.find(g => g[0] == k)![1]; if (S.coins < p) return; S.coins -= p; add(k, 1); openStore(); };
 acts.gsell = k => { if (cnt(k) < 1) return; add(k, -1); S.coins += Math.max(1, Math.floor((IT[k].v || 0) * 0.5)); openStore(); };
 
+/* ---------- neighbours ---------- */
+const hearts = (f: number, size = '') => { const h = Math.floor(f / 2); return '<span class="hearts"' + (size ? ' style="font-size:' + size + '"' : '') + '>' + '♥'.repeat(h) + '♡'.repeat(5 - h) + '</span>'; };
+function openTalk(n: Npc, line?: string) {
+  const d = ND[n.id];
+  if (!n.talk) { n.talk = true; n.f = clamp(n.f + 1, 0, 10); }
+  let s = '<h2>' + d.name + '<small>' + d.role + '</small></h2><div>' + hearts(n.f) + '</div><p class="say">“' + (line || sayLine(n)) + '”</p>';
+  if (n.req) { const q = n.req; s += li(IT[q.it].i, 'Could you spare ' + q.q + ' ' + IT[q.it].n.toLowerCase() + '?', 'You have ' + cnt(q.it) + ' · pays 🪙' + reward(q), B('deliver', 'Hand over', n.id, cnt(q.it) < q.q)); }
+  s += '<div class="row">' + B('trade', '🤝 Trade', n.id) + B('gift', '🎁 Gift', n.id, n.gift) + B('help', '🙏 Ask for help', n.id, false, 'alt') + B('close', '👋 Bye', '', false, 'alt') + '</div>';
+  open(s);
+}
+acts.talk = id => openTalk(npc(id));
+acts.deliver = id => {
+  const n = npc(id), q = n.req;
+  if (!q || cnt(q.it) < q.q) return;
+  add(q.it, -q.q); S.coins += reward(q); n.f = clamp(n.f + 2, 0, 10); n.req = null;
+  openTalk(n, "You're a good neighbour. Here, something for your trouble.");
+};
+acts.help = id => {
+  const n = npc(id);
+  if (n.f < 2) return openTalk(n, 'We hardly know each other yet. Stop by and talk a bit more often.');
+  if (S.day - n.help < 3) return openTalk(n, "I helped not long ago. I've my own mouths to feed, you know.");
+  if (P.food >= 40 && P.drink >= 40 && P.hp >= 50) return openTalk(n, 'You look well enough to me! Come back if things get hard.');
+  n.help = S.day; add('bread', 2); S.can = S.canMax; P.hp = clamp(P.hp + 20);
+  openTalk(n, 'You look done in. Take these two loaves, and I have filled your bucket. No arguing.');
+};
+acts.trade = id => {
+  const n = npc(id), d = ND[id];
+  let s = '<h2>🤝 ' + d.name + '</h2><p class="sub">You have 🪙' + S.coins + ' · ' + d.name + ' has 🪙' + n.purse + '</p><h3>' + d.name + ' sells</h3>';
+  for (const k in d.sells) { const q = n.stock[k] || 0, p = sellP(n, k); s += li(IT[k].i, IT[k].n, q + ' in stock', B('buy', 'Buy 🪙' + p, id + '|' + k, q < 1 || S.coins < p)); }
+  s += '<h3>You sell</h3>';
+  let any = false;
+  for (const k in S.inv) {
+    const q = S.inv[k];
+    if (q < 1) continue;
+    any = true;
+    const p = buyP(n, k);
+    s += li(IT[k].i, IT[k].n + (d.wants.includes(k) ? '<span class="tag">wants</span>' : ''), 'you have ' + q, B('sell', 'Sell 🪙' + p, id + '|' + k, n.purse < p));
+  }
+  if (!any) s += '<p class="sub">Nothing to sell just now.</p>';
+  s += '<div class="row">' + B('talk', 'Back', id, false, 'alt') + '</div>';
+  const top = $('sheet').scrollTop;
+  open(s);
+  $('sheet').scrollTop = top;
+};
+function traded(n: Npc) { if (!n.tr) { n.tr = true; n.f = clamp(n.f + 1, 0, 10); } }
+acts.buy = v => {
+  const [id, k] = v.split('|'), n = npc(id), p = sellP(n, k);
+  if (S.coins < p || (n.stock[k] || 0) < 1) return;
+  S.coins -= p; n.purse += p; n.stock[k]--; add(k, 1); traded(n); acts.trade(id);
+};
+acts.sell = v => {
+  const [id, k] = v.split('|'), n = npc(id), p = buyP(n, k), d = ND[id];
+  if (cnt(k) < 1 || n.purse < p) return;
+  S.coins += p; n.purse -= p; add(k, -1);
+  if (d.sells[k]) n.stock[k] = Math.min(d.sells[k][1], (n.stock[k] || 0) + 1);
+  traded(n); acts.trade(id);
+};
+acts.gift = id => {
+  const d = ND[id];
+  let s = '<h2>🎁 A gift for ' + d.name + '</h2><p class="sub">One gift a day. Things they want mean more.</p>', any = false;
+  for (const k in S.inv) { if (S.inv[k] < 1) continue; any = true; s += li(IT[k].i, IT[k].n + (d.wants.includes(k) ? '<span class="tag">wants</span>' : ''), 'you have ' + S.inv[k], B('give', 'Give', id + '|' + k)); }
+  if (!any) s += '<p class="sub">Your bag is empty.</p>';
+  open(s + '<div class="row">' + B('talk', 'Back', id, false, 'alt') + '</div>');
+};
+acts.give = v => {
+  const [id, k] = v.split('|'), n = npc(id), w = ND[id].wants.includes(k);
+  if (cnt(k) < 1 || n.gift) return;
+  add(k, -1); n.gift = true; n.f = clamp(n.f + (w ? 3 : 1), 0, 10);
+  openTalk(n, w ? 'Oh, lovely. Just what I was after!' : "That's kind of you. Thank you.");
+};
+
 /* ---------- eat, bag, help ---------- */
 function openEat() {
   let s = '<h2>🍽️ Eat</h2>', any = false;
@@ -94,6 +165,7 @@ function openBag() {
   for (const k in S.inv) { if (S.inv[k] < 1) continue; any = true; s += '<div class="cell">' + IT[k].i + ' <b>' + S.inv[k] + '</b><br>' + IT[k].n + '</div>'; }
   s += '</div>';
   if (!any) s += '<p class="sub">Empty.</p>';
+  s += '<h3>Neighbours</h3>' + S.npcs.map(n => li('🧑‍🌾', ND[n.id].name + ' <small>' + ND[n.id].role + (n.req ? ' · has a request' : '') + '</small>', hearts(n.f, '13px'))).join('');
   open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
 }
 acts.howto = () => {
@@ -103,12 +175,13 @@ acts.howto = () => {
     '<li><b>⛏️ Till</b> on, then tap grass inside your fence. Tap tilled soil to plant the seed shown on the 🌱 button.</li>' +
     '<li>Crops grow one stage for each day they are <b>watered</b>. Fill your bucket at the pond; rain waters for you.</li>' +
     '<li>Tap trees for wood, grey rocks for stone and bushes for berries. Work uses ⚡ energy; sleep in your shack to restore it.</li>' +
-    '<li>Tap your <b>shack</b> to sleep, build and upgrade.</li>' +
+    '<li>Tap your <b>shack</b> to sleep, build and upgrade. Tap a <b>neighbour</b> to talk, trade, give gifts or ask for help.</li>' +
+    '<li>A neighbour with ❗ over their head has a request. Bring what they ask for and they will pay well.</li>' +
     '<li>Tap your <b>dog</b> for a pat. It follows you everywhere and sometimes digs things up overnight.</li>' +
     '<li>The <b>general store</b> by the big pond sells seeds and supplies, and buys anything, cheaply.</li>' +
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +
     '<p class="sub">Keyboard: arrows or WASD to move, Space to use what you face.</p>' +
-    '<p class="sub">Coming in later updates: neighbours to trade with, animals, fishing, and solar and wind power.</p><div class="row">' + B('close', 'Start farming') + '</div>');
+    '<p class="sub">Coming in later updates: animals, fishing, and solar and wind power.</p><div class="row">' + B('close', 'Start farming') + '</div>');
 };
 acts.reset = () => { close(); acts.diff(''); };
 
@@ -178,6 +251,7 @@ export function initUI() {
   hooks.open = open;
   ui.openHome = openHome;
   ui.openStore = openStore;
+  ui.openTalk = n => openTalk(n);
   wireBar();
   $('modal').addEventListener('click', e => {
     const t = e.target as HTMLElement;
