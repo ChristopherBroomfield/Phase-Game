@@ -18,7 +18,7 @@ export interface State {
   v: number; diff: number; day: number; min: number; rain: boolean; W: number; H: number;
   g: number[]; o: (Obj | null)[]; hp: { x: number; y: number }; pond: { x: number; y: number };
   nd: Record<string, NeighbourDef>; look: Look; p: Player; inv: Record<string, number>; coins: number;
-  can: number; canMax: number; home: { lvl: number; [k: string]: any }; npcs: Npc[]; animals: any[];
+  can: number; canMax: number; home: { lvl: number; [k: string]: any }; npcs: Npc[]; animals: Animal[];
   rod: number; fish: boolean; ride: number | null; seed: string; hoe: boolean; faints: number; won: boolean;
   seenHelp: boolean; dog: Dog | null; caught: Record<string, number>; wind?: number; pw?: any;
 }
@@ -45,7 +45,8 @@ export let W = 54, H = 40;
 export let HOME = { x: 10, y: 24 }, POND = { x: 26, y: 17 };
 export let ND: Record<string, NeighbourDef & Record<string, any>> = {};
 
-type Job = { x?: number; y?: number; dog?: number; n?: string; tries: number };
+type Job = { x?: number; y?: number; dog?: number; n?: string; an?: number; tries: number };
+export interface Animal { k: string; x: number; y: number; dir: number; fed: number; wool: number; milk: number; manure?: number }
 /** Per-neighbour runtime state (not saved). */
 export interface NpcRt { path: number[][]; wait: number; task: null | { type: string; x: number; y: number }; work: number; bub: null | { t: string; ttl: number }; greet: number; moving: boolean }
 export const rt = {
@@ -54,6 +55,8 @@ export const rt = {
   now: 0, keys: {} as Record<string, boolean>, face: [0, 1], started: false,
   DR: { path: [] as number[][], t: 0, hold: 0, moving: false, bub: null as null | { t: string; ttl: number } },
   R: {} as Record<string, NpcRt>,
+  AR: [] as { wait: number; tx: number; ty: number; moving: boolean }[],
+  fishing: null as null | { x: number; y: number; ph: number; t: number; k?: string },
   warnF: false, warnD: false
 };
 
@@ -179,6 +182,7 @@ export function boot() {
   rt.DR = { path: [], t: 0, hold: 0, moving: false, bub: null };
   S.caught = S.caught || {};
   if (S.v < 2) { for (const n of S.npcs) n.in = false; S.v = 2; } // stage 1 saves kept neighbours indoors
+  rt.AR = []; rt.fishing = null;
   rt.R = {};
   for (const n of S.npcs) rt.R[n.id] = { path: [], wait: Math.random() * 2, task: null, work: 0, bub: null, greet: 0, moving: false };
   ensureStore();
@@ -259,7 +263,7 @@ export function actionAt(x: number, y: number): Action | null {
       return { t: 'info', msg: cropInfo(o) };
     }
   }
-  if (g == 2) return { t: 'fill' };
+  if (g == 2) return S.fish && S.rod ? { t: 'fish' } : { t: 'fill' };
   if (g == 3 && inLand(x, y)) {
     if (season() == 3) return { t: 'info', msg: 'The ground is frozen. Plant again in spring.' };
     if (cnt(S.seed) > 0) return { t: 'plant' };
@@ -279,6 +283,7 @@ export const ui = { openHome: () => {}, openStore: () => {}, openTalk: (_n: Npc)
 function doAct(j: Job, tx: number, ty: number) {
   if (j.dog) { petDog(); return false; }
   if (j.n) { ui.openTalk(npc(j.n)); return false; }
+  if (j.an != null) { animalAct(S.animals[j.an]); return false; }
   const a = actionAt(tx, ty);
   if (!a) return false;
   const i = I(tx, ty), o = S.o[i]!;
@@ -304,6 +309,10 @@ function doAct(j: Job, tx: number, ty: number) {
     case 'chop': if (!tire(5)) return false; o.hp--; add('wood', 1); fl('+1 🪵', tx, ty); hooks.burst('chips', tx, ty); if (o.hp <= 0) S.o[i] = null; else again = true; break;
     case 'mine': if (!tire(6)) return false; o.hp--; add('stone', 1); fl('+1 🪨', tx, ty); hooks.burst('rubble', tx, ty); if (o.hp <= 0) S.o[i] = null; else again = true; break;
     case 'pick': { const n = 2 + rnd(2); add('berry', n); o.b = 0; o.t = 0; fl('+' + n + ' 🫐', tx, ty); break; }
+    case 'fish':
+      if (!tire(2)) return false;
+      rt.fishing = { x: tx, y: ty, ph: 0, t: (1.5 + Math.random() * 3) * (season() == 3 ? 1.6 : 1) };
+      return false;
     case 'fill':
     case 'well':
       if (S.can >= S.canMax) { toast('Bucket already full.'); return false; }
@@ -351,21 +360,29 @@ function upDog(dt: number) {
     const px = Math.round(P.x), py = Math.round(P.y);
     DR.path = bfs(Math.round(d.x), Math.round(d.y), (x, y) => Math.abs(x - px) + Math.abs(y - py) <= 1) || [];
   }
-  if (DR.path.length && dist > 1.3) { moveAlong(d, DR.path, 5.4, dt); DR.moving = true; }
+  if (DR.path.length && dist > 1.3) { moveAlong(d, DR.path, S.ride != null ? 9.5 : 5.4, dt); DR.moving = true; }
 }
 
 /** wx, wy are in the original 32-unit coordinates. */
 export function tapWorld(wx: number, wy: number) {
   const T = 32;
+  if (rt.fishing) { fishTap(); return; }
+  if (S.ride != null && Math.abs(P.x * T + 16 - wx) < 17 && Math.abs(P.y * T + 4 - wy) < 26) { dismount(); return; }
   if (S.dog && Math.abs(S.dog.x * T + 16 - wx) < 15 && Math.abs(S.dog.y * T + 16 - wy) < 15) { rt.Q = [{ dog: 1, tries: 0 }]; rt.job = null; rt.path = []; return; }
   for (const n of S.npcs) {
     if (n.in) continue;
     if (Math.abs(n.x * T + 16 - wx) < 20 && Math.abs(n.y * T + 8 - wy) < 26) { rt.Q = [{ n: n.id, tries: 0 }]; rt.job = null; rt.path = []; rt.R[n.id].wait = 3; return; }
   }
+  for (let i = 0; i < S.animals.length; i++) {
+    const a = S.animals[i];
+    if (S.ride === i) continue;
+    if (Math.abs(a.x * T + 16 - wx) < 18 && Math.abs(a.y * T + 14 - wy) < 18) { rt.Q = [{ an: i, tries: 0 }]; rt.job = null; rt.path = []; return; }
+  }
   tapTile(Math.floor(wx / T), Math.floor(wy / T));
 }
 
 export function useFacing() {
+  if (rt.fishing) { fishTap(); return; }
   const px = Math.round(P.x), py = Math.round(P.y);
   const n = S.npcs.find(n => !n.in && Math.hypot(n.x - px, n.y - py) < 1.6);
   if (n) { rt.Q = [{ n: n.id, tries: 0 }]; rt.job = null; return; }
@@ -375,13 +392,15 @@ export function useFacing() {
 function upPlayer(dt: number) {
   if (rt.act) { rt.act.t -= dt; if (rt.act.t <= 0) rt.act = null; }
   if (rt.busy > 0) { rt.busy -= dt; return; }
-  if (rt.path.length) { moveAlong(P, rt.path, 4.6, dt); return; }
+  if (rt.fishing) { upFish(dt); return; }
+  if (rt.path.length) { moveAlong(P, rt.path, S.ride != null ? 8.5 : 4.6, dt); return; }
   const px = Math.round(P.x), py = Math.round(P.y);
   if (!rt.job && rt.Q.length) rt.job = rt.Q[0];
   const job = rt.job;
   if (job) {
     let tx = job.x!, ty = job.y!;
     if (job.n) { const n = npc(job.n); if (n.in) { rt.Q.shift(); rt.job = null; return; } tx = Math.round(n.x); ty = Math.round(n.y); rt.R[n.id].wait = 2.5; }
+    if (job.an != null) { const a = S.animals[job.an]; if (!a) { rt.Q.shift(); rt.job = null; return; } tx = Math.round(a.x); ty = Math.round(a.y); if (rt.AR[job.an]) rt.AR[job.an].wait = 3; }
     if (job.dog) { if (!S.dog) { rt.Q.shift(); rt.job = null; return; } tx = Math.round(S.dog.x); ty = Math.round(S.dog.y); rt.DR.hold = 2.5; }
     const done = () => { rt.Q.shift(); rt.job = null; };
     if (Math.abs(px - tx) + Math.abs(py - ty) <= 1) { if (!doAct(job, tx, ty)) done(); }
@@ -415,12 +434,17 @@ export function newDay(msgs: string[] = []) {
   }
   for (let k = 0; k < 3; k++) {
     const x = rnd(W), y = rnd(H), i = I(x, y);
-    if (S.g[i] != 0 || S.o[i] || inHomeRect(x, y)) continue;
+    if (S.g[i] != 0 || S.o[i] || inHomeRect(x, y) || inPen(x, y)) continue;
     S.o[i] = k < 2 ? { k: 'tree', g: 0, hp: 3 } : Math.random() < 0.5 ? { k: 'rock', hp: 3 } : null;
   }
   const h = S.home;
   if (S.rain && h.barrel && se != 3) h.bw = Math.min(20, h.bw + 10);
   if (h.coop) h.eggs = Math.min(3, h.eggs + 1);
+  if (S.ride != null) dismount(true);
+  for (const a of S.animals) {
+    if (a.fed) { if (a.k == 'sheep') a.wool = Math.min(3, a.wool + 1); else if (a.k == 'cow') { a.milk = 1; a.manure = 1; } else a.manure = Math.min(4, (a.manure || 0) + 2); }
+    a.fed = 0;
+  }
   if (h.hive && se != 3 && S.day % 2 == 0) h.honey = Math.min(2, (h.honey || 0) + 1);
   for (const n of S.npcs) {
     const d = ND[n.id];
@@ -440,7 +464,7 @@ export function newDay(msgs: string[] = []) {
     }
   }
   if (P.food > 30 && P.drink > 30) P.hp = clamp(P.hp + 12);
-  rt.path = []; rt.Q = []; rt.job = null;
+  rt.path = []; rt.Q = []; rt.job = null; rt.fishing = null;
   hooks.dayFade();
   const wx = se == 3 ? (S.rain ? '❄️ Snow today.' : 'Cold and clear.') : (S.rain ? '🌧️ Rain today — crops are watered.' : '☀️ Dry today.');
   toast('Day ' + S.day + ' · ' + SEAS[se] + '. ' + wx);
@@ -491,6 +515,7 @@ export function update(dt: number) {
   if (S.min >= 1440) { sleep(true); return; }
   upPlayer(dt);
   for (const n of S.npcs) upNpc(n, dt);
+  upAnimals(dt);
   upDog(dt);
 }
 
@@ -501,6 +526,8 @@ export const PROJECTS: Project[] = [
   { g: 'Home', id: 'l2', i: '🔨', n: 'Patch the shack', d: 'Stops the leaks. Better sleep.', c: { wood: 8 }, ok: h => h.lvl == 1 },
   { g: 'Home', id: 'l3', i: '🪵', n: 'Log cabin & stove', d: 'Cook bread and stew. Warmer winters.', c: { wood: 18, stone: 8 }, ok: h => h.lvl == 2 },
   { g: 'Home', id: 'l4', i: '🏡', n: 'Cosy cottage', d: 'A proper home. No firewood needed.', c: { wood: 35, stone: 20, coins: 40 }, ok: h => h.lvl == 3 },
+  { g: 'Home', id: 'bed', i: '🛏️', n: 'Feather bed', d: 'Sleep restores more energy.', c: { wood: 4, wool: 3 }, ok: h => !h.bed },
+  { g: 'Home', id: 'blanket', i: '🧶', n: 'Wool blankets', d: 'Winter nights need one less log.', c: { wool: 4 }, ok: h => !h.blanket },
   { g: 'Home', id: 'cellar', i: '🧺', n: 'Root cellar', d: 'A well-stocked larder. Hunger bites slower.', c: { stone: 10, wood: 8 }, ok: h => !h.cellar },
   { g: 'Water', id: 'barrel', i: '🛢️', n: 'Rain barrel', d: 'Collects rainwater by your door.', c: { wood: 6 }, ok: h => !h.barrel },
   { g: 'Water', id: 'can', i: '🪣', n: 'Second bucket', d: 'Carry 20 water instead of 10.', c: { wood: 4, coins: 10 }, ok: () => S.canMax < 20 },
@@ -508,10 +535,16 @@ export const PROJECTS: Project[] = [
   { g: 'Water', id: 'irrig', i: '🚿', n: 'Irrigation ditch', d: 'Waters every crop on your land each morning. Needs a well.', c: { stone: 15, wood: 10, coins: 30 }, ok: h => h.well && !h.irrig },
   { g: 'Farm', id: 'land', i: '🌾', n: 'More land', d: 'A bigger plot to farm.', c: { coins: 30 }, ok: h => !h.land },
   { g: 'Farm', id: 'scare', i: '👒', n: 'Scarecrow', d: 'Keeps the birds off. One extra from every harvest.', c: { wood: 3, wheat: 2 }, ok: h => !h.scare },
+  { g: 'Farm', id: 'rod', i: '🎣', n: 'Fishing rod', d: 'Whittle a rod, buy a hook, and fish the pond.', c: { wood: 4, coins: 4 }, ok: () => !S.rod },
   { g: 'Farm', id: 'hive', i: '🐝', n: 'Beehive', d: 'A jar of honey every other day, spring to autumn.', c: { wood: 8, coins: 12 }, ok: h => !h.hive },
   { g: 'Animals', id: 'kennel', i: '🦴', n: 'Kennel', d: 'Your dog brings you something every morning.', c: { wood: 6 }, ok: h => !!S.dog && !h.kennel },
-  { g: 'Animals', id: 'coop', i: '🐔', n: 'Chicken coop', d: 'An egg every morning.', c: { wood: 10, wheat: 4, coins: 15 }, ok: h => !h.coop }
-  // Stage 3 adds the bed and blankets (need wool), paddocks, animals and the fishing rod.
+  { g: 'Animals', id: 'coop', i: '🐔', n: 'Chicken coop', d: 'An egg every morning.', c: { wood: 10, wheat: 4, coins: 15 }, ok: h => !h.coop },
+  { g: 'Animals', id: 'pen', i: '🐑', n: 'Sheep paddock', d: 'Comes with two sheep. Feed them daily; shear in spring and summer.', c: { wood: 12, coins: 25 }, ok: h => !h.pen },
+  { g: 'Animals', id: 'sheep', i: '🐑', n: 'Another sheep', d: 'Room for four in the paddock.', c: { coins: 18 }, ok: h => h.pen && herd('sheep') < 4 },
+  { g: 'Animals', id: 'byre', i: '🐄', n: 'Cow paddock', d: 'Comes with a cow. Feed her daily for milk each morning.', c: { wood: 16, stone: 6, coins: 40 }, ok: h => !h.byre },
+  { g: 'Animals', id: 'cow', i: '🐄', n: 'Another cow', d: 'Room for three in the paddock.', c: { coins: 35 }, ok: h => h.byre && herd('cow') < 3 },
+  { g: 'Animals', id: 'stable', i: '🐴', n: 'Horse paddock', d: 'Comes with a horse to ride. Feed daily, and collect manure for your crops.', c: { wood: 20, stone: 8, coins: 50 }, ok: h => !h.stable },
+  { g: 'Animals', id: 'horse', i: '🐴', n: 'Another horse', d: 'Room for two in the paddock.', c: { coins: 45 }, ok: h => h.stable && herd('horse') < 2 }
 ];
 export const afford = (c: Cost) => Object.entries(c).every(([k, v]) => cnt(k) >= v);
 const pay = (c: Cost) => Object.entries(c).forEach(([k, v]) => add(k, -v));
@@ -528,7 +561,12 @@ export function build(id: string): boolean {
   else if (id == 'coop') { h.coop = 1; h.eggs = 0; put(6, 1, 'coop'); }
   else if (id == 'can') S.canMax = 20;
   else if (id == 'land') h.land = 1;
-  else if (id == 'cellar' || id == 'irrig') h[id] = 1;
+  else if (id == 'cellar' || id == 'irrig' || id == 'bed' || id == 'blanket') h[id] = 1;
+  else if (id == 'rod') S.rod = 1;
+  else if (id == 'pen') { h.pen = 1; clearPen('sheep'); addAnimal('sheep'); addAnimal('sheep'); }
+  else if (id == 'byre') { h.byre = 1; clearPen('cow'); addAnimal('cow'); }
+  else if (id == 'stable') { h.stable = 1; clearPen('horse'); addAnimal('horse'); }
+  else if (id == 'sheep' || id == 'cow' || id == 'horse') addAnimal(id);
   else if (id == 'kennel') { h.kennel = 1; put(3, 0, 'kennel'); }
   else if (id == 'scare') { h.scare = 1; put(5, 0, 'scare'); }
   else if (id == 'hive') { h.hive = 1; h.honey = 0; put(-1, 1, 'hive'); }
@@ -556,6 +594,7 @@ export function hintText() {
   const seeds = SEEDS.some(s => cnt(s) > 0), se = season(), h = S.home;
   if (P.food < 30) return 'You are hungry — tap 🍽️ Eat';
   if (P.drink < 30) return S.can > 0 ? 'You are thirsty — tap 🪣 to drink' : 'Thirsty and out of water — fill up at the pond';
+  if (rt.fishing) return rt.fishing.ph ? 'A bite! Tap now!' : 'Waiting for a bite… tap when you see ❗';
   if (P.en < 12) return 'Worn out — tap your shack to rest';
   if (S.min >= 1260) return 'It is late — tap your shack to sleep';
   if (ripe) return 'Crops are ready — tap them to harvest';
@@ -564,6 +603,11 @@ export function hintText() {
     if (empty && seeds) return 'Tap tilled soil to plant a seed';
     if (dry) return S.can > 0 ? 'Tap dry crops to water them' : 'Bucket empty — follow the path to the pond and tap the water';
   }
+  if (S.ride != null) return 'Riding — tap yourself to dismount';
+  if (S.animals.some(a => a.milk)) return 'Milk is ready — tap your cow';
+  if (cnt('manure') > 0 && S.o.some(o => o && o.k == 'crop' && o.own == 'p' && !o.f && o.s < CROPS[o.t].days) && se != 3) return 'Tap a growing crop to spread manure on it';
+  if (se < 2 && S.animals.some(a => a.k == 'sheep' && a.wool >= 3)) return 'A sheep is ready to shear — tap it';
+  if (S.animals.some(a => !a.fed) && FEED.some(k => cnt(k) > 0)) return 'Your animals are hungry — tap them to feed';
   if (h.lvl == 1) return 'Next: 8 🪵 to patch the shack (tap trees, then your shack). You have ' + cnt('wood');
   if (!h.barrel) return 'Next: build a rain barrel at your shack (6 🪵)';
   if (h.lvl == 2) return 'Next: log cabin with a stove — 18 🪵 and 8 🪨';
@@ -666,4 +710,102 @@ export function sayLine(n: Npc) {
   if (rk == 'baker') L.push("Two sheaves of wheat makes a loaf, once you've a stove to bake it.", 'Carrots and eggs. Those are what I am always short of.', 'I have seed to spare if you want to try wheat or potatoes.');
   if (rk == 'mason') L.push('A well saves a deal of walking. Twelve stone and a bit of timber.', 'There is good stone in the grey rocks, if you have the energy to break it.', 'Bring me carrots or wheat and I will see you right.');
   return pick(L);
+}
+
+/* ---------- animals ---------- */
+export const FEED = ['wheat', 'carrot', 'potato', 'berry'];
+export const PENS: Record<string, number[]> = {
+  get sheep() { return [HOME.x + 8, HOME.y - 1, HOME.x + 11, HOME.y + 1]; },
+  get cow() { return [HOME.x + 12, HOME.y - 1, HOME.x + 15, HOME.y + 1]; },
+  get horse() { return [HOME.x + 12, HOME.y + 3, HOME.x + 15, HOME.y + 5]; }
+};
+export const herd = (k: string) => S.animals.filter(a => a.k == k).length;
+function inPen(x: number, y: number) { return Object.values(PENS).some(p => x >= p[0] && x <= p[2] && y >= p[1] && y <= p[3]); }
+function addAnimal(k: string) {
+  const p = PENS[k];
+  S.animals.push({ k, x: p[0] + Math.random() * (p[2] - p[0]), y: p[1] + Math.random() * (p[3] - p[1]), dir: 1, fed: 0, wool: k == 'sheep' ? 3 : 0, milk: 0 });
+}
+function clearPen(k: string) {
+  const p = PENS[k];
+  for (let y = p[1]; y <= p[3]; y++) for (let x = p[0]; x <= p[2]; x++) { S.o[I(x, y)] = null; if (S.g[I(x, y)] != 2) S.g[I(x, y)] = 0; }
+}
+function upAnimals(dt: number) {
+  S.animals.forEach((a, i) => {
+    const r = rt.AR[i] || (rt.AR[i] = { wait: Math.random() * 3, tx: a.x, ty: a.y, moving: false });
+    r.moving = false;
+    if (S.ride === i) return;
+    if (r.wait > 0) { r.wait -= dt; return; }
+    const dx = r.tx - a.x, dy = r.ty - a.y, d = Math.hypot(dx, dy);
+    if (d < 0.05) { const p = PENS[a.k]; r.tx = p[0] + Math.random() * (p[2] - p[0]); r.ty = p[1] + Math.random() * (p[3] - p[1]); r.wait = 1.5 + Math.random() * 5; return; }
+    const st = Math.min(0.7 * dt, d);
+    if (Math.abs(dx) > 0.02) a.dir = dx > 0 ? 1 : -1;
+    a.x += (dx / d) * st; a.y += (dy / d) * st; r.moving = true;
+  });
+}
+function feed(a: Animal) {
+  const k = FEED.find(k => cnt(k) > 0);
+  if (!k) { toast('Nothing to feed ' + (a.k == 'cow' ? 'her' : 'them') + '. Wheat, carrots, potatoes or berries will do.'); return; }
+  add(k, -1); a.fed = 1; fl(IT[k].i + ' ♥', a.x, a.y);
+}
+export function dismount(quiet = false) {
+  const a = S.ride != null ? S.animals[S.ride] : null, p = PENS.horse;
+  S.ride = null;
+  if (a) { a.x = (p[0] + p[2]) / 2; a.y = (p[1] + p[3]) / 2; rt.AR = []; }
+  if (!quiet) toast('You hop down. The horse trots back to the paddock.');
+}
+function animalAct(a: Animal) {
+  if (!a) return;
+  if (a.k == 'horse') {
+    if (a.manure) { add('manure', a.manure); fl('+' + a.manure + ' 💩', a.x, a.y); a.manure = 0; }
+    else if (!a.fed) feed(a);
+    else { S.ride = S.animals.indexOf(a); P.dir = a.dir; toast('Up you get. Tap yourself to dismount.'); }
+    rt.busy = 0.28; return;
+  }
+  if (a.k == 'sheep') {
+    if (a.wool >= 3 && season() < 2) { if (!tire(3)) return; add('wool', 3); a.wool = 0; fl('+3 🧶', a.x, a.y); hooks.burst('wool', a.x, a.y); }
+    else if (!a.fed) feed(a);
+    else toast(a.wool >= 3 ? 'A thick fleece, but it is too cold to shear. Wait for spring.' : 'Fed and content. Fleece ready after ' + (3 - a.wool) + ' more fed day' + (3 - a.wool == 1 ? '' : 's') + '.');
+  } else {
+    if (a.milk) { add('milk', 1); a.milk = 0; fl('+1 🥛', a.x, a.y); }
+    else if (a.manure) { add('manure', a.manure); fl('+' + a.manure + ' 💩', a.x, a.y); a.manure = 0; }
+    else if (!a.fed) feed(a);
+    else toast('Fed and chewing the cud. There will be milk in the morning.');
+  }
+  rt.busy = 0.28;
+}
+
+/* ---------- fishing ---------- */
+export const FISH: [string, number, string][] = [['fish', 45, 'Common'], ['crayfish', 18, 'Uncommon'], ['trout', 18, 'Uncommon'], ['pike', 9, 'Rare'], ['goldcarp', 3, 'Very rare'], ['boot', 7, '']];
+function rollFish() {
+  const late = S.min >= 1080, se = season();
+  let tot = 0;
+  const t = FISH.map(([k, w]) => { if (late && (k == 'pike' || k == 'goldcarp')) w *= 2; if (k == 'trout' && (se == 0 || se == 2)) w *= 1.5; tot += w; return [k, w] as [string, number]; });
+  let r = Math.random() * tot;
+  for (const [k, w] of t) if ((r -= w) < 0) return k;
+  return 'fish';
+}
+export function fishTap() {
+  const f = rt.fishing;
+  if (!f) return;
+  if (f.ph == 1) {
+    const k = f.k!;
+    if (k == 'boot') toast('You haul up an old boot. Back it goes.');
+    else {
+      add(k, 1);
+      const first = !S.caught[k];
+      S.caught[k] = (S.caught[k] || 0) + 1;
+      fl('+1 ' + IT[k].i + ' ' + IT[k].n);
+      hooks.burst(k == 'goldcarp' ? 'sparkle' : 'splash', f.x, f.y);
+      if (k == 'goldcarp') toast('✨ A golden carp! Hardly anyone ever lands one.');
+      else if (k == 'pike') toast('A pike! That one put up a fight.');
+      else if (first) toast('First ' + IT[k].n.toLowerCase() + ' in the book.');
+    }
+  } else toast('You reel in early.');
+  rt.fishing = null; rt.busy = 0.3;
+}
+function upFish(dt: number) {
+  const f = rt.fishing!;
+  if ((f.t -= dt) > 0) return;
+  if (f.ph == 0) { f.ph = 1; f.k = rollFish(); f.t = f.k == 'goldcarp' ? 0.7 : f.k == 'pike' ? 0.85 : 1.1; hooks.burst('splash', f.x, f.y); }
+  else { toast(f.k == 'pike' || f.k == 'goldcarp' ? 'Something big got away…' : 'It got away…'); rt.fishing = null; }
 }

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  S, P, W, H, HOME, ND, rt, hooks, I, hash, land, season, update as tick, tapWorld, useFacing, Obj
+  S, P, W, H, HOME, ND, rt, hooks, I, hash, land, season, update as tick, tapWorld, useFacing, Obj, PENS, Animal
 } from '../game';
 
 /** An emoji in a little paper speech bubble. */
@@ -20,11 +20,12 @@ class Bubble {
   }
   destroy() { this.bg.destroy(); this.tx.destroy(); }
 }
+interface AnimalView { img: Phaser.GameObjects.Image; bub: Bubble }
 interface NpcView { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bub: Bubble }
 import { CROPS, TS } from '../data';
 import {
   groundIndex, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, propTex, TexRef,
-  charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES
+  charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX
 } from '../art/art';
 import { initUI, uiState, hud } from '../ui';
 import { dpr } from '../util';
@@ -41,6 +42,10 @@ export class WorldScene extends Phaser.Scene {
   private dog!: Phaser.GameObjects.Image;
   private dogBub!: Bubble;
   private npcViews = new Map<string, NpcView>();
+  private animalViews: AnimalView[] = [];
+  private rideHorse!: Phaser.GameObjects.Image;
+  private fishG!: Phaser.GameObjects.Graphics;
+  private fishBub!: Bubble;
   private fences!: Phaser.GameObjects.Graphics;
   private marks!: Phaser.GameObjects.Graphics;
   private night!: Phaser.GameObjects.Rectangle;
@@ -64,6 +69,11 @@ export class WorldScene extends Phaser.Scene {
     this.marks = this.add.graphics().setScale(U).setDepth(2);
     this.player = this.add.image(0, 0, '__DEFAULT').setOrigin(CHAR_ORIGIN[0], CHAR_ORIGIN[1]);
     this.dog = this.add.image(0, 0, '__DEFAULT').setOrigin(DOG_ORIGIN[0], DOG_ORIGIN[1]);
+    this.rideHorse = this.add.image(0, 0, horseTexture(), 'idle').setVisible(false);
+    this.originFor(this.rideHorse, 'horse');
+    this.fishG = this.add.graphics().setScale(U).setDepth(BIG - 3);
+    this.fishBub = new Bubble(this);
+    this.fishBub.show(false);
     this.dogBub = new Bubble(this);
     this.dogBub.show(false);
     this.night = this.add.rectangle(0, 0, 10, 10, 0xffffff).setOrigin(0).setDepth(BIG).setBlendMode(Phaser.BlendModes.MULTIPLY);
@@ -125,6 +135,7 @@ export class WorldScene extends Phaser.Scene {
     if (S.dog) this.dog.setTexture(dogTexture(S.dog.coat, S.dog.patch, S.dog.ears), 'i0');
     this.dog.setVisible(!!S.dog);
     this.buildNpcs();
+    this.buildAnimals();
     hud();
   }
 
@@ -140,6 +151,20 @@ export class WorldScene extends Phaser.Scene {
       const bub = new Bubble(this);
       this.npcViews.set(n.id, { img, label, bub });
     }
+  }
+
+  private originFor(img: Phaser.GameObjects.Image, k: string) {
+    const B = ANIMAL_BOX[k];
+    img.setOrigin((B.ax - B.l) / (B.r - B.l), (B.ay - B.t) / (B.b - B.t));
+  }
+  private animalTex(a: Animal) { return a.k == 'sheep' ? sheepTexture(a.wool) : a.k == 'cow' ? cowTexture(a.milk ? 1 : 0) : horseTexture(); }
+  private buildAnimals() {
+    for (const v of this.animalViews) { v.img.destroy(); v.bub.destroy(); }
+    this.animalViews = S.animals.map(a => {
+      const img = this.add.image(0, 0, this.animalTex(a), 'idle');
+      this.originFor(img, a.k);
+      return { img, bub: new Bubble(this) };
+    });
   }
 
   private groundName(x: number, y: number) {
@@ -218,6 +243,9 @@ export class WorldScene extends Phaser.Scene {
     };
     const l = land();
     fence(l.x0, l.y0, l.x1, l.y1);
+    if (S.home.pen) fence(...(PENS.sheep as [number, number, number, number]));
+    if (S.home.byre) fence(...(PENS.cow as [number, number, number, number]));
+    if (S.home.stable) fence(...(PENS.horse as [number, number, number, number]));
     for (const d of Object.values(ND)) fence(d.hx, d.hy + 4, d.hx + 3, d.hy + 5);
   }
 
@@ -256,10 +284,11 @@ export class WorldScene extends Phaser.Scene {
     mk('rubble', 'chip', { speed: { min: 70, max: 200 }, angle: { min: 200, max: 340 }, gravityY: 700, lifespan: 600, rotate: { min: 0, max: 360 }, scale: { start: 1.6, end: 1 }, tint: [0x8f9299, 0xb4b7bd, 0x6d6f75] });
     mk('dirt', 'dot', { speed: { min: 40, max: 120 }, angle: { min: 200, max: 340 }, gravityY: 500, lifespan: 450, scale: { start: 2, end: 0.6 }, tint: [0x8a5f40, 0x5e3d28] });
     mk('splash', 'dot', { speed: { min: 60, max: 170 }, angle: { min: 220, max: 320 }, gravityY: 600, lifespan: 500, scale: { start: 2, end: 0.6 }, alpha: { start: 0.9, end: 0 }, tint: [0xbfe6f7, 0x5aa7cc, 0xffffff] });
+    mk('wool', 'smoke', { speed: { min: 40, max: 110 }, angle: { min: 200, max: 340 }, gravityY: 120, lifespan: 900, scale: { start: 0.9, end: 0.3 }, alpha: { start: 0.95, end: 0 }, tint: 0xfffdf4 });
     mk('sparkle', 'spark', { speed: { min: 30, max: 130 }, lifespan: 750, scale: { start: 1.3, end: 0 }, rotate: { min: 0, max: 90 }, tint: [0xffe08a, 0xffffff, 0xfff3a8], blendMode: 'ADD' });
   }
   private burst(kind: string, x: number, y: number) {
-    const n = { chips: 10, rubble: 9, dirt: 8, splash: 10, sparkle: 14 }[kind] || 8;
+    const n = ({ chips: 10, rubble: 9, dirt: 8, splash: 10, sparkle: 14, wool: 12 } as Record<string, number>)[kind] || 8;
     this.bursts[kind]?.explode(n, (x * 32 + 16) * U, (y * 32 + 16) * U);
   }
   private floatText(txt: string, x: number, y: number) {
@@ -317,9 +346,17 @@ export class WorldScene extends Phaser.Scene {
     const ox = a ? (a.x - P.x) * k : 0, oy = a ? (a.y - P.y) * k : 0;
     const moving = rt.path.length > 0;
     const fr = moving ? 'w' + (Math.floor(((now * 14) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'idle';
-    this.player.setFrame(fr).setFlipX(P.dir < 0)
-      .setPosition((P.x * 32 + 16 + ox) * U, (P.y * 32 + 28 + oy) * U)
-      .setDepth((Math.round(P.y) + 1) * TS - 0.5);
+    const riding = S.ride != null, pd = (Math.round(P.y) + 1) * TS - 0.5;
+    const rideBob = riding && moving ? -Math.abs(Math.sin(now * 12)) * 1.6 : 0;
+    this.player.setFrame(riding ? 'idle' : fr).setFlipX(P.dir < 0)
+      .setPosition((P.x * 32 + 16 + ox) * U, (P.y * 32 + 28 + oy + (riding ? -13 + rideBob : 0)) * U)
+      .setDepth(pd);
+    this.rideHorse.setVisible(riding);
+    if (riding) {
+      const hf = moving ? 'w' + (Math.floor(((now * 12) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'idle';
+      this.rideHorse.setFrame(hf).setFlipX(P.dir < 0).setPosition((P.x * 32 + 16) * U, (P.y * 32 + 29) * U).setDepth(pd - 0.01);
+    }
+    this.drawFishing();
     const d = S.dog;
     if (d) {
       const DR = rt.DR;
@@ -327,6 +364,21 @@ export class WorldScene extends Phaser.Scene {
       this.dog.setFrame(df).setFlipX(d.dir < 0).setPosition((d.x * 32 + 16) * U, (d.y * 32 + 29) * U).setDepth((Math.round(d.y) + 1) * TS - 0.6);
       this.dogBub.show(!!DR.bub, (d.x * 32 + 16) * U, (d.y * 32 + 4) * U, DR.bub?.t);
     }
+    const se = this.se;
+    S.animals.forEach((a, i) => {
+      const v = this.animalViews[i];
+      if (!v) return;
+      const vis = S.ride !== i;
+      v.img.setVisible(vis);
+      if (!vis) { v.bub.show(false); return; }
+      const key = this.animalTex(a);
+      if (v.img.texture.key != key) v.img.setTexture(key, 'idle');
+      const mv = rt.AR[i]?.moving, rate = a.k == 'sheep' ? 9 : a.k == 'cow' ? 8 : 12;
+      v.img.setFrame(mv ? 'w' + (Math.floor(((now * rate) / (Math.PI * 2)) * WALK_FRAMES + i * 2) % WALK_FRAMES) : 'idle')
+        .setFlipX(a.dir < 0).setPosition((a.x * 32 + 16) * U, (a.y * 32 + ANIMAL_BOX[a.k].ay) * U).setDepth((Math.round(a.y) + 1) * TS - 0.7);
+      const b = a.k == 'sheep' ? (a.wool >= 3 && se < 2 ? '✂️' : a.fed ? '' : '🌾') : (a.milk ? '🥛' : a.manure ? '💩' : a.fed ? '' : '🌾');
+      v.bub.show(!!b, (a.x * 32 + 16) * U, (a.y * 32 + (a.k == 'horse' ? -10 : -2)) * U, b);
+    });
     for (const n of S.npcs) {
       const v = this.npcViews.get(n.id);
       if (!v) continue;
@@ -341,6 +393,22 @@ export class WorldScene extends Phaser.Scene {
       else if (n.req) v.bub.show(true, x, (n.y * 32 - 17 + Math.sin(now * 4) * 2) * U, '❗');
       else v.bub.show(false);
     }
+  }
+
+  /** Rod, line, float and ripples while fishing. */
+  private drawFishing() {
+    const g = this.fishG, f = rt.fishing, now = rt.now;
+    g.clear();
+    if (!f) { this.fishBub.show(false); return; }
+    const bx = f.x * 32 + 16, by = f.y * 32 + 16 + (f.ph ? Math.sin(now * 30) * 2.5 : Math.sin(now * 2.5) * 1.2);
+    const hx = P.x * 32 + 16 + (P.dir || 1) * 7, hy = P.y * 32 + 8, tx = hx + (bx - hx) * 0.25, ty = hy - 16;
+    g.lineStyle(2.2, 0x6d4a28); g.lineBetween(hx, hy, tx, ty);
+    const line = new Phaser.Curves.QuadraticBezier(new Phaser.Math.Vector2(tx, ty), new Phaser.Math.Vector2((tx + bx) / 2, ty + 6), new Phaser.Math.Vector2(bx, by));
+    g.lineStyle(1, 0xffffff, 0.8); g.strokePoints(line.getPoints(14));
+    g.lineStyle(1, 0xffffff, 0.6); g.strokeEllipse(bx, by + 2, (6 + (f.ph ? Math.abs(Math.sin(now * 12)) * 5 : 1)) * 2, 5);
+    g.fillStyle(0xffffff); g.fillCircle(bx, by, 3.2);
+    g.fillStyle(0xd0503f); g.slice(bx, by, 3.2, Math.PI, 0, false); g.fillPath();
+    this.fishBub.show(!!f.ph, bx * U, (by - 6) * U, '❗');
   }
 
   private drawMarks() {

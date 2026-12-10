@@ -1,9 +1,30 @@
-# Phaser 4 Starter
+# Cosy Smallholding (Phaser 4)
 
-A top-down adventure starter built with **Phaser 4**, **TypeScript** and **Vite**.
-Walk around a generated overworld and collect the glowing gems.
+A cosy top-down smallholding game: grow crops, build up your home, make friends with the neighbours and keep animals.
+It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript** and **Vite**.
 
-![Gameplay](docs/gameplay.png)
+**Play:** https://christopherbroomfield.github.io/Phase-Game/
+
+| Day | Night | Winter |
+|---|---|---|
+| ![Day](docs/day.png) | ![Night](docs/night.png) | ![Winter](docs/winter.png) |
+
+## Roadmap
+
+| Stage | Contents | Status |
+|---|---|---|
+| 1 | World, farming, stats, day/night, seasons, weather, home building, cooking, store, dog | ✅ Done |
+| 2 | Neighbours: routines, friendship, trading, requests, rescue when you faint | ✅ Done |
+| 3 | Animals (sheep, cow, horse), riding, fishing, wool and milk, cheese and fish pie, bed and blankets | ✅ Done |
+| 4 | Solar, wind and battery power; toilet and water filter; character creator | Next |
+
+## How to play
+
+- Tap or click a tile to walk there and act on it: chop trees, break rocks, harvest, water, talk.
+- **Till**, then tap grass inside your fence to make a plot. **Seed** plants the selected seed.
+- **Fish**: once you've built a rod, tap the pond to cast, then tap again when you see ❗.
+- Build a pen, byre or stable from your home menu. Tap animals to feed, shear or milk them, and tap the horse to ride.
+- Arrow keys or WASD also work, and Space acts on the tile you're facing.
 
 ## Run it locally
 
@@ -14,45 +35,28 @@ npm run dev
 
 Then open the URL Vite prints (usually http://localhost:5173).
 
-## Controls
-
-- Arrow keys or WASD to move
-- Hold the mouse button (or your finger) to walk towards the pointer
-
 ## Project layout
 
 | File | What it does |
 |---|---|
-| `src/main.ts` | Game config: WebGL, resize-to-window, arcade physics, scene list |
-| `src/config.ts` | Tile size and tile index constants |
-| `src/scenes/BootScene.ts` | Generates all placeholder art in code (tiles, player, gem, sparks) |
-| `src/scenes/GameScene.ts` | Map generation, player movement and animation, gems, camera, vignette |
-| `src/scenes/UIScene.ts` | HUD overlay (gem counter and win message) |
+| `src/data.ts` | Items, crops, recipes, neighbours, houses and other tables |
+| `src/game.ts` | Game state and rules; talks to the renderer and UI only through `hooks` |
+| `src/ui.ts` | HTML overlay: HUD, menus, home, store, neighbours, bag |
+| `src/art/art.ts` | All art, drawn in code and baked into textures |
+| `src/scenes/WorldScene.ts` | Tilemap, objects, characters, animals, lighting, camera, input |
+| `src/scenes/FxScene.ts` | Screen-space weather and the day fade |
 
-## Deploying to GitHub Pages
+## Swapping in an art pack
 
-Every push to `main` builds the game and publishes it with `.github/workflows/deploy.yml`.
-You only need to turn it on once: **Settings → Pages → Source: GitHub Actions**.
+Every texture is made by a function in `src/art/art.ts` (for example `treeTex`, `charTexture`, `sheepTexture`).
+To use real sprites, load the images in `BootScene.preload()` under the same texture keys and frame names,
+then remove the matching calls. The scenes only refer to keys, so nothing else needs to change.
 
-## Swapping in real art
+## Deploying
 
-All art is currently drawn in code, so there are no asset files. To use real sprites:
+Every push to `main` builds the game and publishes it to GitHub Pages with `.github/workflows/deploy.yml`.
 
-1. Put images in `public/assets/` (for example a [Kenney](https://kenney.nl/assets) pack).
-2. Load them in a `preload()` method, e.g. `this.load.spritesheet('player', 'assets/hero.png', { frameWidth: 32, frameHeight: 32 })`.
-3. Remove the matching `make…()` call in `BootScene`.
+## A note on performance
 
-To design maps visually, use [Tiled](https://www.mapeditor.org/), export to JSON, and load it with `this.load.tilemapTiledJSON(...)`.
-
-## Phaser 4 filters, and a note on performance
-
-The camera uses a Phaser 4 **vignette filter** (`cam.filters.external.addVignette(...)` in `GameScene`).
-Filters can be added to any game object or camera: glow, blur, bloom-style effects, colour matrix, pixelate and more.
-
-Some filters are expensive. A **glow filter on every gem** dropped the frame rate to well under 1 fps
-on a machine without a GPU (software rendering, as you'd get on many VDI/AVD sessions). That's why
-the gem glow is baked into the texture instead. If you try live filters:
-
-- prefer one filter on a camera or a `Layer` over one filter per sprite
-- lower the `quality` and `distance` arguments of `addGlow`
-- test on the weakest machine you care about
+Glows are baked into textures and the only live filter is one camera vignette. A per-sprite glow filter dropped the frame rate
+below 1 fps on software rendering (as on many VDI/AVD sessions), so test on the weakest machine you care about.

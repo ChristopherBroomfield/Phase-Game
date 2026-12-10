@@ -52,6 +52,7 @@ export const NAMES = ['Old Tam', 'Maren', 'Bryn', 'Hetty', 'Corwin', 'Isolde', '
 
 export const RECIPES: { id: string; c: Record<string, number>; w: number }[] = [
   { id: 'bread', c: { wheat: 2 }, w: 1 },
-  { id: 'stew', c: { potato: 1, carrot: 1 }, w: 1 }
-  // Stage 3 adds cheese (milk) and fish pie (fishing).
+  { id: 'stew', c: { potato: 1, carrot: 1 }, w: 1 },
+  { id: 'cheese', c: { milk: 2 }, w: 0 },
+  { id: 'fishpie', c: { fish: 1, potato: 1 }, w: 1 }
 ];

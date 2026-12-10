@@ -3,7 +3,7 @@
 import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES } from './data';
 import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
-  newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc
+  newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH
 } from './game';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -54,7 +54,10 @@ acts.build = id => {
     open('<h2>🏡 Cosy at last</h2><p>Smoke curls from the chimney, the larder is stocked and the neighbours wave as they pass. It took ' + S.day + ' days, and the leaky shack is a memory.</p><p class="sub">The smallholding is yours to keep tending for as long as you like.</p><div class="row">' + B('close', 'Carry on') + '</div>');
     return;
   }
-  if (id == 'scare' || id == 'hive' || id == 'coop' || id == 'kennel' || id == 'barrel' || id == 'well') toast('Built: ' + p.n + ' ' + p.i + ' — look outside your door');
+  if (id == 'stable') toast('Feed your horse, then tap it to ride. Tap a growing crop to spread manure.');
+  else if (id == 'rod') toast('Tap 🎣 Fish, then tap the pond to cast. Tap again when you see ❗');
+  else if (id == 'pen' || id == 'byre') toast('Built: ' + p.n + ' ' + p.i + ' — the paddock is beside your house');
+  else if (id == 'scare' || id == 'hive' || id == 'coop' || id == 'kennel' || id == 'barrel' || id == 'well') toast('Built: ' + p.n + ' ' + p.i + ' — look outside your door');
   else toast('Built: ' + p.n + ' ' + p.i);
   openHome();
 };
@@ -165,6 +168,7 @@ function openBag() {
   for (const k in S.inv) { if (S.inv[k] < 1) continue; any = true; s += '<div class="cell">' + IT[k].i + ' <b>' + S.inv[k] + '</b><br>' + IT[k].n + '</div>'; }
   s += '</div>';
   if (!any) s += '<p class="sub">Empty.</p>';
+  if (S.rod) s += '<h3>Fish caught</h3><div class="grid">' + FISH.filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
   s += '<h3>Neighbours</h3>' + S.npcs.map(n => li('🧑‍🌾', ND[n.id].name + ' <small>' + ND[n.id].role + (n.req ? ' · has a request' : '') + '</small>', hearts(n.f, '13px'))).join('');
   open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
 }
@@ -176,18 +180,22 @@ acts.howto = () => {
     '<li>Crops grow one stage for each day they are <b>watered</b>. Fill your bucket at the pond; rain waters for you.</li>' +
     '<li>Tap trees for wood, grey rocks for stone and bushes for berries. Work uses ⚡ energy; sleep in your shack to restore it.</li>' +
     '<li>Tap your <b>shack</b> to sleep, build and upgrade. Tap a <b>neighbour</b> to talk, trade, give gifts or ask for help.</li>' +
+    '<li>Build a <b>sheep</b> or <b>cow paddock</b> at your shack. Tap animals to feed them once a day; shear sheep in spring and summer, and milk the cow each morning.</li>' +
+    '<li>Make a <b>fishing rod</b>, switch on 🎣 Fish and tap the pond. Tap again the moment you see ❗ The rarer fish bite at dusk.</li>' +
+    '<li>A <b>horse paddock</b> gives you a horse to ride: feed it, then tap it. Horses and cows leave <b>manure</b>; tap a growing crop to spread it for a bigger harvest.</li>' +
     '<li>A neighbour with ❗ over their head has a request. Bring what they ask for and they will pay well.</li>' +
     '<li>Tap your <b>dog</b> for a pat. It follows you everywhere and sometimes digs things up overnight.</li>' +
     '<li>The <b>general store</b> by the big pond sells seeds and supplies, and buys anything, cheaply.</li>' +
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +
     '<p class="sub">Keyboard: arrows or WASD to move, Space to use what you face.</p>' +
-    '<p class="sub">Coming in later updates: animals, fishing, and solar and wind power.</p><div class="row">' + B('close', 'Start farming') + '</div>');
+    '<p class="sub">Coming in a later update: solar and wind power, and a character creator.</p><div class="row">' + B('close', 'Start farming') + '</div>');
 };
 acts.reset = () => { close(); acts.diff(''); };
 
 /* ---------- tool bar ---------- */
 function wireBar() {
-  $('t-hoe').onclick = () => { S.hoe = !S.hoe; hud(); if (S.hoe) toast('Till on: tap grass inside your fence.'); };
+  $('t-fish').onclick = () => { S.fish = !S.fish; S.hoe = false; hud(); if (S.fish) toast('Fishing on: tap the pond to cast.'); };
+  $('t-hoe').onclick = () => { S.hoe = !S.hoe; S.fish = false; hud(); if (S.hoe) toast('Till on: tap grass inside your fence.'); };
   $('t-seed').onclick = () => { const i = SEEDS.indexOf(S.seed); for (let k = 1; k <= 3; k++) { const s = SEEDS[(i + k) % 3]; if (cnt(s) > 0 || k == 3) { S.seed = s; break; } } hud(); };
   $('t-eat').onclick = () => openEat();
   $('t-drink').onclick = () => {
@@ -212,6 +220,7 @@ export function hud() {
   const t = IT[S.seed].seed!;
   $('seed-i').textContent = IT[t].i; $('seed-n').textContent = 'Seed ×' + cnt(S.seed);
   $('t-hoe').classList.toggle('on', S.hoe);
+  ($('t-fish') as HTMLButtonElement).hidden = !S.rod; $('t-fish').classList.toggle('on', S.fish);
   $('hint').textContent = hintText();
 }
 

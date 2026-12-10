@@ -359,3 +359,68 @@ export function buildFxTextures() {
   }
   bt.refresh();
 }
+
+/* ---------- animals (idle + 8 walk frames, facing right; flip for left) ---------- */
+function animalSheet(key: string, l: number, t: number, r: number, b: number, draw: (cx: number, cy: number, ph: number, moving: boolean) => void) {
+  if (scene.textures.exists(key)) return key;
+  const FW = r - l, FH = b - t, n = WALK_FRAMES + 1, tex = canvasTex(key, FW * n, FH);
+  for (let f = 0; f < n; f++) {
+    const ox = f * FW - l, oy = -t;
+    draw(ox, oy, f == 0 ? 0 : ((f - 1) / WALK_FRAMES) * Math.PI * 2, f > 0);
+    tex.add(f == 0 ? 'idle' : 'w' + (f - 1), 0, f * FW * R, 0, FW * R, FH * R);
+  }
+  tex.refresh();
+  return key;
+}
+/** Anchor (in art units within one frame) and frame box for each animal. */
+export const ANIMAL_BOX: Record<string, { l: number; t: number; r: number; b: number; ax: number; ay: number }> = {
+  sheep: { l: 0, t: 0, r: 34, b: 32, ax: 16, ay: 27 },
+  cow: { l: -2, t: -4, r: 36, b: 33, ax: 16, ay: 28 },
+  horse: { l: -4, t: -14, r: 38, b: 34, ax: 16, ay: 29 }
+};
+export function sheepTexture(wool: number) {
+  const B = ANIMAL_BOX.sheep;
+  return animalSheet(`sheep-${wool}`, B.l, B.t, B.r, B.b, (px, py, ph, mv) => {
+    const cx = px + 16, cy = py + 17 + (mv ? -Math.abs(Math.sin(ph)) * 1.2 : 0), d = 1, f = wool / 3;
+    shadow(cx, py + 27, 11, 3);
+    const l = mv ? Math.sin(ph) * 1.5 : 0;
+    ctx.fillStyle = '#3b3430'; ctx.fillRect(cx - 6, cy + 4, 2.6, 7 + l); ctx.fillRect(cx + 3.5, cy + 4, 2.6, 7 - l);
+    ctx.fillStyle = f > 0 ? '#f7f4ec' : '#e6dccb';
+    const r = 5 + f * 2.6;
+    circ(cx - 4.5, cy, r); circ(cx + 4.5, cy, r); circ(cx, cy - 3 - f * 2, r); circ(cx, cy + 2, r);
+    ctx.fillStyle = 'rgba(0,0,0,.07)'; circ(cx + 3, cy + 3, r * 0.8);
+    if (f >= 1) { ctx.fillStyle = '#fffdf7'; circ(cx - 2, cy - 4, 3.5); circ(cx + 4, cy - 1, 3); }
+    ctx.fillStyle = '#3b3430'; rr(cx + d * 9 - 4, cy - 7, 8, 8.5, 3.5); ctx.fillRect(cx + d * 9 - 6, cy - 7, 3, 2.4);
+    ctx.fillStyle = '#fff'; ctx.fillRect(cx + d * 10.5 - 0.8, cy - 4.5, 1.6, 1.8);
+  });
+}
+export function cowTexture(milk: number) {
+  const B = ANIMAL_BOX.cow;
+  return animalSheet(`cow-${milk}`, B.l, B.t, B.r, B.b, (px, py, ph, mv) => {
+    const cx = px + 16, cy = py + 15 + (mv ? -Math.abs(Math.sin(ph)) : 0), d = 1, l = mv ? Math.sin(ph) * 1.6 : 0;
+    shadow(cx, py + 28, 15, 3.5);
+    ctx.fillStyle = '#4a3b2a'; ctx.fillRect(cx - 10, cy + 5, 3.2, 8 + l); ctx.fillRect(cx + 7, cy + 5, 3.2, 8 - l);
+    if (milk) { ctx.fillStyle = '#f3b6bd'; circ(cx - d * 4, cy + 8, 3.4); }
+    ctx.fillStyle = '#fbf8f1'; rr(cx - 13, cy - 8, 26, 16, 6);
+    ctx.fillStyle = 'rgba(0,0,0,.06)'; rr(cx - 13, cy + 2, 26, 6, 3);
+    ctx.fillStyle = '#6b4630'; circ(cx - 5, cy - 3, 4.5); circ(cx + 5, cy + 2, 3.6); rr(cx - d * 13 - 0, cy - 7, 3, 6, 1.5);
+    ctx.fillStyle = '#fbf8f1'; rr(cx + d * 12 - 6, cy - 14, 12, 12, 4);
+    ctx.fillStyle = '#6b4630'; rr(cx + d * 12 - 6, cy - 14, 5, 6, 2);
+    ctx.fillStyle = '#f3b6bd'; rr(cx + d * 12 - 4.5, cy - 6.5, 9, 5, 2.5);
+    ctx.fillStyle = '#e9dfc9'; ctx.fillRect(cx + d * 12 - 6.5, cy - 16.5, 2.2, 3.6); ctx.fillRect(cx + d * 12 + 4.3, cy - 16.5, 2.2, 3.6);
+    ctx.fillStyle = '#2e241c'; ctx.fillRect(cx + d * 12 - 3, cy - 10.5, 1.7, 2); ctx.fillRect(cx + d * 12 + 1.5, cy - 10.5, 1.7, 2);
+  });
+}
+export function horseTexture() {
+  const B = ANIMAL_BOX.horse;
+  return animalSheet('horse', B.l, B.t, B.r, B.b, (px, py, ph, mv) => {
+    const cx = px + 16, cy = py + 13 + (mv ? -Math.abs(Math.sin(ph)) * 1.6 : 0), d = 1, l = mv ? Math.sin(ph) * 2 : 0;
+    shadow(cx, py + 29, 16, 3.5);
+    ctx.fillStyle = '#5a3a22'; ctx.fillRect(cx - 10, cy + 5, 3.4, 10 + l); ctx.fillRect(cx + 7, cy + 5, 3.4, 10 - l); ctx.fillRect(cx - 5, cy + 5, 3.2, 9 - l); ctx.fillRect(cx + 2.5, cy + 5, 3.2, 9 + l);
+    ctx.fillStyle = '#3b2a1a'; rr(cx - d * 15 - 1.7, cy - 5, 3.6, 12, 1.7);
+    ctx.fillStyle = '#8f5e36'; rr(cx - 13, cy - 7, 26, 14, 6); rr(cx + d * 9 - 4, cy - 18, 8, 15, 3.5); rr(cx + d * 13 - 5.5, cy - 20, 11, 7.5, 3);
+    ctx.fillStyle = 'rgba(255,255,255,.1)'; rr(cx - 10, cy - 6, 18, 4, 2);
+    ctx.fillStyle = '#3b2a1a'; ctx.fillRect(cx + d * 6 - 1.5, cy - 17, 3, 11); poly([cx + d * 10 - 2, cy - 20, cx + d * 10 + 2, cy - 20, cx + d * 10, cy - 24]);
+    ctx.fillStyle = '#fff'; ctx.fillRect(cx + d * 14 - 0.8, cy - 18, 1.7, 1.9); ctx.fillStyle = '#2e241c'; ctx.fillRect(cx + d * 14 - 0.3, cy - 17.6, 1, 1.2);
+  });
+}
