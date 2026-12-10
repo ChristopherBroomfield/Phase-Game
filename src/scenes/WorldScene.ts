@@ -372,7 +372,7 @@ export class WorldScene extends Phaser.Scene {
     const riding = S.ride != null, pd = (Math.round(P.y) + 1) * TS - 0.5;
     const rideBob = riding && moving ? -Math.abs(Math.sin(now * 12)) * 1.6 : 0;
     this.player.setFrame(riding ? 'idle' : fr).setFlipX(P.dir < 0)
-      .setPosition((P.x * 32 + 16 + ox) * U, (P.y * 32 + 28 + oy + (riding ? -13 + rideBob : 0)) * U)
+      .setPosition((P.x * 32 + 16 + ox) * U, (P.y * 32 + 28 + oy + (riding ? (usingPack() ? -17 : -13) + rideBob : 0)) * U)
       .setDepth(pd);
     this.rideHorse.setVisible(riding);
     if (riding) {

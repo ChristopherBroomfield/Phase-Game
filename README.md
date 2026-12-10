@@ -59,7 +59,8 @@ The game has two art styles, switched from **🎒 Bag** (the page reloads):
   Gaps are filled from other Kenney Tiny packs (all CC0): pond banks from [Tiny Battle](https://kenney.nl/assets/tiny-battle),
   the well, beehive and outhouse (composting toilet) from [Tiny Town](https://kenney.nl/assets/tiny-town), and the solar panel
   (a re-glazed billboard) from [Tiny City](https://kenney.nl/assets/tiny-city). None of the packs has a horse, wind turbine,
-  battery, coop, kennel or scarecrow, so those are still drawn in code.
+  battery, coop, kennel or scarecrow, so those are hand-made pixel sprites in the same style (pixel grids in `src/art/art.ts`).
+  [Issue #1](https://github.com/ChristopherBroomfield/Phase-Game/issues/1) tracks finding pack art to replace them.
 - **Drawn**: everything drawn in code, as in the original HTML game.
 
 Each texture comes from a generator in `src/art/art.ts` (for example `treeTex`, `charTexture`, `sheepTexture`), which draws

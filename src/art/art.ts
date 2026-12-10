@@ -63,6 +63,21 @@ const AUTUMN = { '#84c669': '#d9a441', '#4e974c': '#b5652d', '#c6e58d': '#f2d27a
 /** Pack-pixel dots (2 art units square) for small hand-placed details. */
 function px2(col: string, pts: number[][]) { ctx.fillStyle = col; for (const [x, y] of pts) ctx.fillRect(x, y, 2, 2); }
 
+/* ---------- hand-made pixel sprites (no Kenney pack has these; see GitHub issue #1) ----------
+   Generated pixel grids, 1 char = 1 pack pixel (2 art units). PIX maps chars to colours. */
+const PIX: Record<string, string> = {"B": "#b86542", "D": "#cf8254", "G": "#8b9bb4", "H": "#d9a441", "R": "#aa2c23", "W": "#eaa56c", "a": "#e0a03a", "b": "#5a7fc9", "c": "#b86542", "d": "#8f4a33", "e": "#fff7df", "g": "#c0cbdc", "h": "#f2d27a", "k": "#2b1f26", "l": "#cf8254", "m": "#5a3127", "o": "#3f2631", "p": "#c96f6f", "q": "#ffffff", "r": "#c34b35", "s": "#52607c", "u": "#7fd44a", "y": "#fdbe53"};
+const PX_HORSE = [[".....................", ".....................", "................o.o..", "...............omoco.", "..............omccco.", "..............omckcco", ".............omccccco", ".............omccccco", "............omcccccdo", "............omcccooo.", "...oooooooooomccco...", ".mmcccccccccccccco...", ".mmcclllllllccccco...", ".mmcccccccccccccco...", ".mocccccccccccccco...", ".mocddddddddddddco...", "...occoccooooccocco..", "...occocco..occocco..", "...occocco..occocco..", "...ommommo..ommommo..", "....oo.oo....oo.oo...", "....................."], [".....................", ".....................", "................o.o..", "...............omoco.", "..............omccco.", "..............omckcco", ".............omccccco", ".............omccccco", "............omcccccdo", "............omcccooo.", "...oooooooooomccco...", ".mmcccccccccccccco...", ".mmcclllllllccccco...", ".mmcccccccccccccco...", ".mocccccccccccccco...", ".mocddddddddddddcoo..", "..occoooccooccooocco.", "..occo.ommoommo.occo.", "..occo..oo..oo..occo.", "..ommo..........ommo.", "...oo............oo..", "....................."], [".....................", ".....................", "................o.o..", "...............omoco.", "..............omccco.", "..............omckcco", ".............omccccco", ".............omccccco", "............omcccccdo", "............omcccooo.", "...oooooooooomccco...", ".mmcccccccccccccco...", ".mmcclllllllccccco...", ".mmcccccccccccccco...", ".mocccccccccccccco...", ".mocddddddddddddco...", "...occoccooooccocco..", "...occocco..occocco..", "...occocco..occocco..", "...ommommo..ommommo..", "....oo.oo....oo.oo...", "....................."], [".....................", ".....................", "................o.o..", "...............omoco.", "..............omccco.", "..............omckcco", ".............omccccco", ".............omccccco", "............omcccccdo", "............omcccooo.", "...oooooooooomccco...", ".mmcccccccccccccco...", ".mmcclllllllccccco...", ".mmcccccccccccccco...", ".mocccccccccccccco...", ".mocddddddddddddco...", "...oocccooooooccco...", "....ommco....ocmmo...", ".....occo....occo....", ".....ommo....ommo....", "......oo......oo.....", "....................."]];
+const PX_COOP = [["...oooooooooo...", ".oohhhhhhhhhhoo.", "ohhhhhhhhhhhhhho", "ohhhhhhhhhhhhhho", "HHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHH", "ooBlBBlBBlBBlBoo", ".oBlBBlBBlByyBo.", ".oBlBBlkklByyBo.", ".oBlBBlkklBBlBo.", ".oBlBBlkklBBlBo.", ".oBlBBlkklBBlBo.", "..oDoooooDDDDDo.", "..oDo....oooDDDo", "..oDo......oDoo.", "...o........o...", "................"], ["...oooooooooo...", ".oohhhhhhhhhhoo.", "ohhhhhhhhhhhhhho", "ohhhhhhhhhhhhhho", "HHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHH", "ooBlBBlBBlBBlBoo", ".oBlBBlBBlByyBo.", ".oBlBBlkklByyBo.", ".oBlBBlkklBBlBo.", ".oBlBBlkklBBlBo.", ".oBlBBlkklBBlBo.", "..oDoooooDDDDDo.", "..oDo....oooDDDo", ".eeDo......oDoo.", ".eeo........o...", "................"], ["...oooooooooo...", ".oohhhhhhhhhhoo.", "ohhhhhhhhhhhhhho", "ohhhhhhhhhhhhhho", "HHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHH", "ooBlBBlBBlBBlBoo", ".oBlBBlBBlByyBo.", ".oBlBBlkklByyBo.", ".oBlBBlkklBBlBo.", ".oBlBBlkklBBlBo.", ".oBlBBlkklBBlBo.", "..oDoooooDDDDDo.", "..oDo....oooDDDo", ".eeDoee....oDoo.", ".eeo.ee.....o...", "................"], ["...oooooooooo...", ".oohhhhhhhhhhoo.", "ohhhhhhhhhhhhhho", "ohhhhhhhhhhhhhho", "HHHHHHHHHHHHHHHH", "HHHHHHHHHHHHHHHH", "ooBlBBlBBlBBlBoo", ".oBlBBlBBlByyBo.", ".oBlBBlkklByyBo.", ".oBlBBlkklBBlBo.", ".oBlBBlkklBBlBo.", ".oBlBBlkklBBlBo.", "..oDoooooDDDDDo.", "..oDo....oooDDDo", ".eeDoee..eeoDoo.", ".eeo.ee..ee.o...", "................"]];
+const PX_KENNEL = ["................", ".....oooooo.....", "....oRRRRRRo....", "...oorrrrrroo...", "..orrrrrrrrrro..", ".oorrrrrrrrrroo.", "orrrrrrrrrrrrrro", "orrrrrrrrrrrrrro", ".ooWWWWkkWWWWoo.", "..oWWWkkkkWWWo..", "..oDDDkkkkDDDo..", "..oWWWkkkkWWWo..", "..oWWWkkkkWWWo..", "...oooooooooo...", "................"];
+const PX_SCARE = ["...ooHHHHHHoo...", "..oHHHHHHHHHHo..", "...oohhhhhhoo...", "....ohkhhkho....", "....ohhpphho....", "....ohhhhhho....", "oooooooDDooooooo", "hhDDDbbbbbbDDDhh", "hhDDDbbbbbbDDDhh", "ooooorrrrrrooooo", "....obbbbbbo....", "....obbbbbbo....", ".....ohhhho.....", "......oDDo......", "......oDDo......", "......oDDo......", ".......oo......."];
+const PX_BATT = [[".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..osskkkkkksso..", "..osskkkykksso..", "..osskkyykksso..", "..osskyyyyksso..", "..osskkkykksso..", "..osskkykkksso..", "..osskkkkkksso..", "..osskkkkkksso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."], [".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..osskkkkkksso..", "..osskkkykksso..", "..osskkyykksso..", "..osskyyyyksso..", "..osskkkykksso..", "..osskkykkksso..", "..ossaaaaaasso..", "..ossaaaaaasso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."], [".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..osskkkkkksso..", "..osskkkykksso..", "..osskkyykksso..", "..osskyyyyksso..", "..ossuuuyuusso..", "..ossuuyuuusso..", "..ossuuuuuusso..", "..ossuuuuuusso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."], [".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..osskkkkkksso..", "..osskkkykksso..", "..ossuuyyuusso..", "..ossuyyyyusso..", "..ossuuuyuusso..", "..ossuuyuuusso..", "..ossuuuuuusso..", "..ossuuuuuusso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."], [".....oo..oo.....", "....oGGooGGo....", "...ooGGooGGoo...", "..osssssssssso..", "..osssssssssso..", "..ossuuuuuusso..", "..ossuuuyuusso..", "..ossuuyyuusso..", "..ossuyyyyusso..", "..ossuuuyuusso..", "..ossuuyuuusso..", "..ossuuuuuusso..", "..ossuuuuuusso..", "..osssssssssso..", "..osssssssssso..", "...oooooooooo..."]];
+const PX_MAST = [".....oggggo.....", ".....oggggo.....", ".....oggggo.....", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", "......ogGo......", ".....oogGoo.....", "....oGGGGGGo....", "....oGGGGGGo....", ".....oooooo....."];
+const PX_ROTOR = [".........o.........", "........oqo........", "........oqo........", ".......oqqqo.......", ".......oqoqo.......", ".......oqoqo.......", ".......oqoqo.......", ".......oqoqo.......", ".......oGGGo.......", ".....ooqGsGqoo.....", "....oqqqGGGqqqo....", "...oqqqqqoqqqqqo...", "..oqqqqoo.ooqqqqo..", ".oqqqoo.....ooqqqo.", "..ooo.........ooo..", "...................", "...................", "...................", "..................."];
+/** Draws a pixel grid with its top-left at (x, y) in art units. */
+function pgrid(g: string[], x: number, y: number) {
+  g.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const ch = r[i]; if (ch != '.') { ctx.fillStyle = PIX[ch]; ctx.fillRect(x + i * 2, y + j * 2, 2, 2); } } });
+}
+
 /* ---------- drawing primitives (ported) ---------- */
 function circ(x: number, y: number, r: number) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
 function rr(x: number, y: number, w: number, h: number, r: number) {
@@ -432,7 +447,8 @@ export function propTex(k: string, n = 0) {
       ctx.fillStyle = '#8f9299'; rr(px + 4, py + 14, 24, 16, 5); ctx.fillStyle = '#3d6f8f'; ell(px + 16, py + 18, 8, 4);
       ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 5, py - 2, 3, 18); ctx.fillRect(px + 24, py - 2, 3, 18); ctx.fillStyle = '#9b5a3c'; poly([px + 1, py + 1, px + 16, py - 10, px + 31, py + 1]);
     });
-    case 'coop': return objTex(`coop-${n}`, -2, 0, 34, 34, 16, 30, (px, py) => {
+    case 'coop': if (PACK) return packObj(`coop-${n}`, 0, -4, 32, 32, 16, 30, (px, py) => { shadow(px + 16, py + 30, 14, 3); pgrid(PX_COOP[Math.min(3, n)], px, py - 4); });
+    return objTex(`coop-${n}`, -2, 0, 34, 34, 16, 30, (px, py) => {
       shadow(px + 16, py + 30, 15, 3.5);
       ctx.fillStyle = '#b98a52'; ctx.fillRect(px + 3, py + 12, 26, 17); ctx.fillStyle = '#8f3f32'; poly([px, py + 13, px + 16, py + 1, px + 32, py + 13]);
       ctx.fillStyle = '#3f2a18'; rr(px + 12, py + 18, 8, 11, 3); ctx.fillStyle = '#fff'; circ(px + 26, py + 27, 3.5); circ(px + 28, py + 23.5, 2.2); ctx.fillStyle = '#d0503f'; circ(px + 28.5, py + 21.5, 1.2);
@@ -449,13 +465,15 @@ export function propTex(k: string, n = 0) {
       ctx.fillStyle = '#3f2a18'; circ(px + 16, py + 24, 2.4); ctx.fillStyle = '#8a5a34'; poly([px + 4, py + 12, px + 16, py + 3, px + 28, py + 12]);
       if (n > 0) { ctx.fillStyle = '#f2b63a'; circ(px + 26, py + 27, 3.2); }
     });
-    case 'scare': return objTex('scare', 0, -6, 32, 34, 16, 30, (px, py) => {
+    case 'scare': if (PACK) return packObj('scare', 0, -4, 32, 32, 16, 30, (px, py) => { shadow(px + 16, py + 30, 7, 2.5); pgrid(PX_SCARE, px, py - 4); });
+    return objTex('scare', 0, -6, 32, 34, 16, 30, (px, py) => {
       shadow(px + 16, py + 30, 8, 2.5);
       ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 15, py + 4, 2.6, 26); ctx.fillRect(px + 4, py + 12, 24, 2.6);
       ctx.fillStyle = '#b5523b'; rr(px + 9, py + 11, 14, 12, 3); ctx.fillStyle = '#ead9a8'; circ(px + 16, py + 6, 5); ctx.fillStyle = '#8a6a2f'; rr(px + 8, py + 1, 16, 3, 1.5); rr(px + 12, py - 4, 8, 6, 2);
       ctx.fillStyle = '#3a2a1a'; ctx.fillRect(px + 13.5, py + 5, 1.5, 1.5); ctx.fillRect(px + 17, py + 5, 1.5, 1.5);
     });
-    case 'kennel': return objTex('kennel', 0, 0, 32, 34, 16, 29, (px, py) => {
+    case 'kennel': if (PACK) return packObj('kennel', 0, 0, 32, 32, 16, 29, (px, py) => { shadow(px + 16, py + 29, 13, 3); pgrid(PX_KENNEL, px, py); });
+    return objTex('kennel', 0, 0, 32, 34, 16, 29, (px, py) => {
       shadow(px + 16, py + 29, 13, 3);
       ctx.fillStyle = '#a37c52'; ctx.fillRect(px + 5, py + 13, 22, 16); ctx.fillStyle = '#8f3f32'; poly([px + 2, py + 14, px + 16, py + 3, px + 30, py + 14]); ctx.fillStyle = '#3f2a18'; rr(px + 11, py + 18, 10, 11, 4);
     });
@@ -476,14 +494,16 @@ export function propTex(k: string, n = 0) {
       ctx.moveTo(px + 4.5, py + 15.5); ctx.lineTo(px + 27.5, py + 15.5); ctx.stroke();
       if (n) { ctx.fillStyle = 'rgba(255,255,255,.38)'; poly([px + 9, py + 8, px + 14, py + 8, px + 10, py + 20, px + 5, py + 20]); }
     });
-    case 'turbine': return objTex('turbine', 4, -30, 28, 32, 16, 30, (px, py) => {
+    case 'turbine': if (PACK) return packObj('turbine', 0, -30, 32, 34, 16, 30, (px, py) => { shadow(px + 16, py + 31, 7, 2.5); pgrid(PX_MAST, px, py - 30); });
+    return objTex('turbine', 4, -30, 28, 32, 16, 30, (px, py) => {
       shadow(px + 16, py + 30, 7, 2.5);
       const g = ctx.createLinearGradient(px + 14, 0, px + 18, 0); g.addColorStop(0, '#dfe3e8'); g.addColorStop(1, '#9ea4ad');
       ctx.fillStyle = g; poly([px + 14.2, py + 30, px + 15.2, py - 26, px + 16.8, py - 26, px + 17.8, py + 30]);
       ctx.fillStyle = '#8f949c'; rr(px + 11, py + 26, 10, 4, 1.5);
       ctx.fillStyle = '#c3c8cf'; rr(px + 12.5, py - 29, 7, 6, 2.5);
     });
-    case 'batt': return objTex(`batt-${n}`, 0, 0, 32, 32, 16, 30, (px, py) => {
+    case 'batt': if (PACK) return packObj(`batt-${n}`, 0, -2, 32, 32, 16, 30, (px, py) => { shadow(px + 16, py + 30, 11, 3); pgrid(PX_BATT[Math.max(0, Math.min(4, n))], px, py - 1); });
+    return objTex(`batt-${n}`, 0, 0, 32, 32, 16, 30, (px, py) => {
       shadow(px + 16, py + 30, 11, 3);
       ctx.fillStyle = '#46584a'; rr(px + 7, py + 9, 18, 21, 3); ctx.fillStyle = 'rgba(0,0,0,.15)'; rr(px + 18, py + 10, 6, 19, 2);
       ctx.fillStyle = '#2e3a31'; ctx.fillRect(px + 11, py + 6, 4, 4); ctx.fillRect(px + 18, py + 6, 4, 4);
@@ -716,6 +736,10 @@ export function cowTexture(milk: number) {
 }
 export function horseTexture() {
   const B = ANIMAL_BOX.horse;
+  if (PACK) return crisp(animalSheet('horse', B.l, B.t, B.r, B.b, (px, py, ph, mv) => {
+    shadow(px + 16, py + B.ay, 15, 3.5);
+    pgrid(PX_HORSE[mv ? Math.floor((ph / (Math.PI * 2)) * 4) % 4 : 0], px + B.l, py + B.t);
+  }));
   return animalSheet('horse', B.l, B.t, B.r, B.b, (px, py, ph, mv) => {
     const cx = px + 16, cy = py + 13 + (mv ? -Math.abs(Math.sin(ph)) * 1.6 : 0), d = 1, l = mv ? Math.sin(ph) * 2 : 0;
     shadow(cx, py + 29, 16, 3.5);
@@ -732,6 +756,7 @@ export function horseTexture() {
 export function rotorTex() {
   const key = 'rotor';
   if (scene.textures.exists(key)) return key;
+  if (PACK) { const t = canvasTex(key, 38, 38); pgrid(PX_ROTOR, 0, 0); t.refresh(); return crisp(key); }
   const t = canvasTex(key, 40, 40);
   ctx.lineCap = 'round';
   for (let k = 0; k < 3; k++) {
