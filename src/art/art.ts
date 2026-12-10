@@ -1,9 +1,7 @@
-// All art is drawn in code from the original game's canvas drawing routines.
-// Each picture is rendered once into a texture at 2x resolution, then reused by sprites.
-//
-// To switch to an art pack later: load sprite sheets in BootScene under the same keys
-// (see `objTexture`, `charTexture`, `dogTexture`, `groundIndex`) and skip the matching
-// generator. Everything else in the game refers to textures only by key.
+// All art is baked once into textures at 2x resolution, then reused by sprites.
+// Two styles: drawn in code (ported from the original game), or Kenney's Tiny Farm pack
+// (CC0, public/assets/tiny-farm). In pack mode each generator draws pack tiles instead,
+// under the same texture keys, and anything the pack lacks stays drawn in a matching palette.
 import Phaser from 'phaser';
 import { CROPS } from '../data';
 
@@ -11,6 +9,48 @@ const R = 2; // texture resolution multiplier (art units -> texture pixels)
 let ctx!: CanvasRenderingContext2D;
 let scene!: Phaser.Scene;
 export function initArt(s: Phaser.Scene) { scene = s; }
+
+/* ---------- art pack (Kenney Tiny Farm, 16px tiles, 12 per row) ---------- */
+export const ART_KEY = 'cosy-art';
+/** True unless the player has switched back to the drawn style. */
+export const wantPack = () => { try { return localStorage.getItem(ART_KEY) != 'drawn'; } catch { return true; } };
+let PACK: CanvasImageSource | null = null;
+export const usingPack = () => !!PACK;
+export function setPack(img: CanvasImageSource | null) { PACK = img; }
+/** Pack palette, used to recolour the drawn-only art so the two sit together. */
+const KP = { out: '#3f2631', grass: '#84c669', grassD: '#4e974c', grassL: '#c6e58d', dirt: '#eaa56c', dirtM: '#cf8254', dirtD: '#b86542', dirtDD: '#8f4a33', water: '#5fa8d8', waterL: '#a7dcf2', waterD: '#3f72b0' };
+const recolCache: Record<string, HTMLCanvasElement> = {};
+/** A pack tile with some colours swapped (hex -> hex), cached. */
+function recol(i: number, map: Record<string, string>) {
+  const key = i + JSON.stringify(map);
+  if (recolCache[key]) return recolCache[key];
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const g = c.getContext('2d')!;
+  g.drawImage(PACK!, (i % 12) * 16, Math.floor(i / 12) * 16, 16, 16, 0, 0, 16, 16);
+  const d = g.getImageData(0, 0, 16, 16), px = d.data;
+  const M: [number[], number[]][] = Object.entries(map).map(([a, b]) => [hexRgb(a), hexRgb(b)]);
+  for (let k = 0; k < px.length; k += 4) {
+    if (!px[k + 3]) continue;
+    for (const [a, b] of M) if (px[k] == a[0] && px[k + 1] == a[1] && px[k + 2] == a[2]) { px[k] = b[0]; px[k + 1] = b[1]; px[k + 2] = b[2]; break; }
+  }
+  g.putImageData(d, 0, 0);
+  return (recolCache[key] = c);
+}
+/** Pack textures keep hard pixel edges when scaled. */
+function crisp<T extends string | TexRef>(r: T): T { scene.textures.get(typeof r == 'string' ? r : r.key).setFilter(Phaser.Textures.FilterMode.NEAREST); return r; }
+function hexRgb(h: string) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+function shade(h: string, f: number) { const [r, g, b] = hexRgb(h), c = (v: number) => Math.max(0, Math.min(255, Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f))); return '#' + [c(r), c(g), c(b)].map(v => v.toString(16).padStart(2, '0')).join(''); }
+/** Draws pack tile i (or a recoloured copy) at art coordinates, crisp. One tile = 32 art units. */
+function pt(i: number | HTMLCanvasElement, x: number, y: number, w = 32, h = 32) {
+  ctx.imageSmoothingEnabled = false;
+  if (typeof i == 'number') ctx.drawImage(PACK!, (i % 12) * 16, Math.floor(i / 12) * 16, 16, 16, x, y, w, h);
+  else ctx.drawImage(i, 0, 0, 16, 16, x, y, w, h);
+  ctx.imageSmoothingEnabled = true;
+}
+const SNOW = { '#c6e58d': '#ffffff', '#84c669': '#e3edf2' };
+const AUTUMN = { '#84c669': '#d9a441', '#4e974c': '#b5652d', '#c6e58d': '#f2d27a' };
+/** Pack-pixel dots (2 art units square) for small hand-placed details. */
+function px2(col: string, pts: number[][]) { ctx.fillStyle = col; for (const [x, y] of pts) ctx.fillRect(x, y, 2, 2); }
 
 /* ---------- drawing primitives (ported) ---------- */
 function circ(x: number, y: number, r: number) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
@@ -45,7 +85,16 @@ const groundNames: string[] = [];
 const groundIdx: Record<string, number> = {};
 export const WATER_FRAMES = 12;
 
+const PGRASS = [['#84c669', '#81c266'], ['#8fc35e', '#8bbf5b'], ['#c4b664', '#bfb160'], ['#e8eef2', '#e3eaef']];
 function grassTile(se: number, c: number, deco: number) {
+  if (PACK) {
+    ctx.fillStyle = PGRASS[se][c]; ctx.fillRect(0, 0, TILE, TILE);
+    if (se != 3) {
+      if (deco == 1 || deco == 2) { const [a, b] = deco == 1 ? [8, 18] : [20, 8]; px2(KP.grassD, [[a, b], [a + 4, b - 2], [a + 4, b], [a + 8, b]]); px2(KP.grassL, [[a + 4, b - 4]]); }
+      if (deco == 3 || deco == 4) { const x = deco == 3 ? 12 : 18, y = 13; px2(KP.grassD, [[x, y + 2], [x, y + 4]]); px2(deco == 3 ? '#ffffff' : '#ff9eb5', [[x - 2, y], [x + 2, y], [x, y - 2]]); px2('#ffd24a', [[x, y]]); }
+    } else if (deco == 1) px2('#c9d5db', [[8, 18], [12, 16], [16, 18]]);
+    return;
+  }
   ctx.fillStyle = GRASS[se][c]; ctx.fillRect(0, 0, TILE, TILE);
   // faint texture so large fields don't look flat
   ctx.fillStyle = se == 3 ? 'rgba(255,255,255,.25)' : 'rgba(255,255,255,.06)';
@@ -63,6 +112,12 @@ function grassTile(se: number, c: number, deco: number) {
   }
 }
 function pathTile(se: number, v: number) {
+  if (PACK) {
+    ctx.fillStyle = se == 3 ? '#e6d6c4' : KP.dirt; ctx.fillRect(0, 0, TILE, TILE);
+    const d = v ? [[6, 20], [22, 8], [14, 4], [26, 24]] : [[12, 14], [2, 4], [24, 18], [8, 26]];
+    px2(se == 3 ? '#cdbba6' : KP.dirtM, d); px2(se == 3 ? '#ffffff' : '#fec99c', [[v ? 18 : 6, v ? 12 : 22]]);
+    return;
+  }
   ctx.fillStyle = se == 3 ? '#d6cbb8' : '#cfae7c'; ctx.fillRect(0, 0, TILE, TILE);
   ctx.fillStyle = 'rgba(120,90,50,.25)';
   const d = v ? [[6, 20], [22, 9], [14, 4], [27, 25]] : [[12, 14], [3, 5], [25, 18], [9, 27]];
@@ -71,6 +126,13 @@ function pathTile(se: number, v: number) {
 }
 function waterTile(se: number, f: number, edge: boolean) {
   const winter = se == 3;
+  if (PACK) {
+    ctx.fillStyle = winter ? '#b9e0f0' : KP.water; ctx.fillRect(0, 0, TILE, TILE);
+    const s = winter ? 0 : Math.round(Math.sin((f / WATER_FRAMES) * Math.PI * 2) * 2) * 2;
+    ctx.fillStyle = winter ? '#ffffff' : KP.waterL; ctx.fillRect(6 + s, 12, 10, 2); ctx.fillRect(16 - s, 20, 8, 2);
+    if (edge) { ctx.fillStyle = KP.out; ctx.fillRect(0, 0, TILE, 2); ctx.fillStyle = winter ? '#8fc4da' : KP.waterD; ctx.fillRect(0, 2, TILE, 4); }
+    return;
+  }
   ctx.fillStyle = winter ? '#a9d3e6' : '#5aa7cc'; ctx.fillRect(0, 0, TILE, TILE);
   ctx.fillStyle = winter ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.3)';
   const s = winter ? 0 : Math.sin((f / WATER_FRAMES) * Math.PI * 2) * 4;
@@ -78,6 +140,14 @@ function waterTile(se: number, f: number, edge: boolean) {
   if (edge) { ctx.fillStyle = 'rgba(30,70,100,.25)'; ctx.fillRect(0, 0, TILE, 4); }
 }
 function soilTile(wet: boolean, manure: boolean, winter: boolean) {
+  if (PACK) {
+    ctx.fillStyle = wet ? KP.dirtD : KP.dirtM; ctx.fillRect(0, 0, TILE, TILE);
+    ctx.fillStyle = wet ? KP.dirtDD : KP.dirtD; for (let k = 0; k < 4; k++) ctx.fillRect(2, 4 + k * 8, TILE - 4, 2);
+    ctx.fillStyle = wet ? KP.dirtM : KP.dirt; for (let k = 0; k < 4; k++) ctx.fillRect(2, 2 + k * 8, TILE - 4, 2);
+    if (manure) px2(KP.out, [[5, 6], [12, 20], [20, 9], [26, 24], [8, 28], [17, 15], [24, 3]]);
+    if (winter) { ctx.fillStyle = 'rgba(240,246,248,.6)'; ctx.fillRect(0, 0, TILE, TILE); }
+    return;
+  }
   ctx.fillStyle = wet ? '#5e3d28' : '#8a5f40'; ctx.fillRect(0, 0, TILE, TILE);
   ctx.fillStyle = wet ? '#4e3120' : '#77502f'; for (let k = 0; k < 4; k++) ctx.fillRect(2, 3 + k * 8, TILE - 4, 3);
   if (wet) { ctx.fillStyle = 'rgba(255,255,255,.08)'; for (let k = 0; k < 4; k++) ctx.fillRect(4, 3 + k * 8, 10, 1); }
@@ -109,6 +179,7 @@ export function buildGroundTileset() {
     groundIdx[name] = i; groundNames[i] = name;
   });
   t.refresh();
+  if (PACK) crisp('ground');
 }
 export const groundIndex = (name: string) => groundIdx[name] ?? 0;
 
@@ -125,7 +196,16 @@ function objTex(key: string, l: number, t: number, r: number, b: number, ax: num
   return (refs[key] = { key, ox: ax, oy: ay, fx: (ax - l) / w, fy: (ay - t) / h });
 }
 
+const packObj = (...a: Parameters<typeof objTex>) => crisp(objTex(...a));
 export function treeTex(se: number, g: number) {
+  if (PACK) return packObj(`tree-${se}-${Math.min(g, 3)}`, 0, -34, 32, 34, 16, 30, (px, py) => {
+    const tone = (i: number) => se == 3 ? recol(i, SNOW) : se == 2 ? recol(i, AUTUMN) : i;
+    shadow(px + 16, py + 30, g >= 3 ? 11 : 7, 3.5);
+    if (g >= 3) { pt(tone(3), px, py - 32); pt(tone(15), px, py); }
+    else if (g == 2) pt(tone(27), px, py);
+    else if (se == 3) pt(26, px + 4, py + 6, 24, 24);
+    else pt(81, px + 4, py + 6, 24, 24);
+  });
   return objTex(`tree-${se}-${Math.min(g, 3)}`, -4, -20, 36, 34, 16, 29, (px, py) => {
     shadow(px + 16, py + 29, 12, 4.5);
     if (g < 3) {
@@ -152,6 +232,10 @@ export function treeTex(se: number, g: number) {
   });
 }
 export function rockTex(se: number) {
+  if (PACK) return packObj(`rock-${se == 3 ? 1 : 0}`, 0, 0, 32, 34, 16, 28, (px, py) => {
+    shadow(px + 16, py + 28, 13, 4);
+    pt(se == 3 ? recol(89, { '#c0cbdc': '#ffffff', '#8b9bb4': '#dfe6ee' }) : 89, px, py - 2);
+  });
   return objTex(`rock-${se == 3 ? 1 : 0}`, 0, 2, 32, 34, 16, 27, (px, py) => {
     shadow(px + 16, py + 27, 13, 4.5);
     ctx.fillStyle = '#8f9299'; poly([px + 5, py + 26, px + 7, py + 13, px + 15, py + 7, px + 25, py + 11, px + 28, py + 26]);
@@ -161,6 +245,11 @@ export function rockTex(se: number) {
   });
 }
 export function bushTex(se: number, berries: boolean) {
+  if (PACK) return packObj(`bush-${se == 3 ? 1 : 0}-${berries ? 1 : 0}`, 0, 0, 32, 32, 16, 28, (px, py) => {
+    shadow(px + 16, py + 28, 12, 3.5);
+    const t = berries ? 78 : 39;
+    pt(se == 3 ? recol(t, SNOW) : t, px, py - 2);
+  });
   return objTex(`bush-${se == 3 ? 1 : 0}-${berries ? 1 : 0}`, 0, 2, 32, 32, 16, 26, (px, py) => {
     shadow(px + 16, py + 26, 12, 3.5);
     ctx.fillStyle = se == 3 ? '#93a59a' : '#3f8a45'; circ(px + 11, py + 19, 8); circ(px + 21, py + 19, 8); circ(px + 16, py + 13, 8);
@@ -168,7 +257,12 @@ export function bushTex(se: number, berries: boolean) {
     if (berries) { ctx.fillStyle = '#5a55d6'; circ(px + 10, py + 17, 2.3); circ(px + 20, py + 15, 2.3); circ(px + 16, py + 22, 2.3); circ(px + 23, py + 22, 2); ctx.fillStyle = 'rgba(255,255,255,.5)'; circ(px + 9.3, py + 16.3, 0.7); circ(px + 19.3, py + 14.3, 0.7); }
   });
 }
+const PCROP: Record<string, number> = { carrot: 4, potato: 16, wheat: 64 };
 export function cropTex(t: string, s: number) {
+  if (PACK) return packObj(`crop-${t}-${s}`, 0, -6, 32, 34, 16, 24, (px, py) => {
+    const c = CROPS[t], stage = s == 0 ? 0 : s >= c.days ? 2 : 1;
+    pt(PCROP[t] + stage, px, py - 6);
+  });
   return objTex(`crop-${t}-${s}`, 0, -6, 32, 34, 16, 24, (px, py) => {
     const c = CROPS[t], r = Math.min(1, s / c.days), ripe = s >= c.days, sp = [[8, 9], [23, 11], [15, 23]];
     for (const [ax, ay] of sp) {
@@ -231,7 +325,11 @@ export function storeTex() {
 }
 export function propTex(k: string, n = 0) {
   switch (k) {
-    case 'barrel': return objTex(`barrel-${n}`, 0, 0, 32, 34, 16, 30, (px, py) => {
+    case 'barrel': if (PACK) return packObj(`barrel-${n}`, 0, 0, 32, 34, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 10, 3);
+      pt(n > 0 ? 73 : 85, px, py);
+    });
+    return objTex(`barrel-${n}`, 0, 0, 32, 34, 16, 30, (px, py) => {
       shadow(px + 16, py + 30, 10, 3);
       ctx.fillStyle = '#8a5a34'; rr(px + 7, py + 6, 18, 24, 4); ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.fillRect(px + 18, py + 7, 6, 22);
       ctx.fillStyle = '#5f6368'; ctx.fillRect(px + 7, py + 11, 18, 2); ctx.fillRect(px + 7, py + 23, 18, 2);
@@ -309,6 +407,25 @@ export function charTexture(skin: string, shirt: string, hat: string) {
   const key = `char-${skin}-${shirt}-${hat}`;
   if (scene.textures.exists(key)) return key;
   const FW = 32, FH = 44, n = WALK_FRAMES + 1, tex = canvasTex(key, FW * n, FH);
+  if (PACK) {
+    // Kenney's farmer, recoloured to the player's choices: hat, skin and shirt
+    const body = recol(109, {
+      '#cf8254': hat, '#fec99c': shade(hat, 0.35), '#f7c282': skin, '#e19a65': shade(skin, -0.15),
+      '#52607c': shirt, '#8c9cb5': shade(shirt, 0.45), '#f28462': shade(shirt, 0.3), '#c34b35': shade(shirt, -0.3)
+    });
+    const step = document.createElement('canvas'); step.width = step.height = 16;
+    const sg = step.getContext('2d')!; sg.drawImage(body, 0, 0); sg.clearRect(0, 14, 8, 2); sg.drawImage(body, 0, 14, 8, 2, 0, 13, 8, 2); // one foot lifted
+    for (let f = 0; f < n; f++) {
+      const ox = f * FW, walk = f > 0, ph = walk ? (f - 1) % 4 : 0, bob = walk && ph % 2 == 1 ? -2 : 0;
+      shadow(ox + 16, 38, 8.5, 3, 0.24);
+      if (walk && ph == 1) pt(step, ox, 7 + bob);
+      else if (walk && ph == 3) { ctx.save(); ctx.translate(ox + 32, 0); ctx.scale(-1, 1); pt(step, 0, 7 + bob); ctx.restore(); }
+      else pt(body, ox, 7 + bob);
+      tex.add(f == 0 ? 'idle' : 'w' + (f - 1), 0, ox * R, 0, FW * R, FH * R);
+    }
+    tex.refresh();
+    return crisp(key);
+  }
   for (let f = 0; f < n; f++) {
     const ph = f == 0 ? 0 : ((f - 1) / WALK_FRAMES) * Math.PI * 2;
     const bob = f == 0 ? 0 : -Math.abs(Math.sin(ph)) * 2, l = f == 0 ? 0 : Math.sin(ph) * 2.5;
@@ -411,8 +528,17 @@ export const ANIMAL_BOX: Record<string, { l: number; t: number; r: number; b: nu
   cow: { l: -2, t: -4, r: 36, b: 33, ax: 16, ay: 28 },
   horse: { l: -4, t: -14, r: 38, b: 34, ax: 16, ay: 29 }
 };
+/** Pack animal: one tile, with a little hop for the walk frames. */
+function packAnimal(key: string, k: string, tile: number | HTMLCanvasElement) {
+  const B = ANIMAL_BOX[k];
+  return crisp(animalSheet(key, B.l, B.t, B.r, B.b, (px, py, ph, mv) => {
+    shadow(px + 16, py + B.ay, 11, 3);
+    pt(tile, px, py + B.ay - 30 + (mv && Math.sin(ph * 2) > 0 ? -2 : 0));
+  }));
+}
 export function sheepTexture(wool: number) {
   const B = ANIMAL_BOX.sheep;
+  if (PACK) return packAnimal(`sheep-${wool}`, 'sheep', wool > 0 ? 120 : recol(120, { '#ffffff': '#e2d8c6', '#c0cbdc': '#c9b9a2' }));
   return animalSheet(`sheep-${wool}`, B.l, B.t, B.r, B.b, (px, py, ph, mv) => {
     const cx = px + 16, cy = py + 17 + (mv ? -Math.abs(Math.sin(ph)) * 1.2 : 0), d = 1, f = wool / 3;
     shadow(cx, py + 27, 11, 3);
@@ -429,6 +555,7 @@ export function sheepTexture(wool: number) {
 }
 export function cowTexture(milk: number) {
   const B = ANIMAL_BOX.cow;
+  if (PACK) return packAnimal(`cow-${milk}`, 'cow', 121);
   return animalSheet(`cow-${milk}`, B.l, B.t, B.r, B.b, (px, py, ph, mv) => {
     const cx = px + 16, cy = py + 15 + (mv ? -Math.abs(Math.sin(ph)) : 0), d = 1, l = mv ? Math.sin(ph) * 1.6 : 0;
     shadow(cx, py + 28, 15, 3.5);

@@ -25,7 +25,7 @@ interface NpcView { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Tex
 import { CROPS, TS } from '../data';
 import {
   groundIndex, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, propTex, TexRef,
-  charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex
+  charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex, usingPack
 } from '../art/art';
 import { initUI, uiState, hud } from '../ui';
 import { dpr } from '../util';
@@ -241,15 +241,21 @@ export class WorldScene extends Phaser.Scene {
   private drawFences() {
     const g = this.fences;
     g.clear();
+    const pack = usingPack();
     const fence = (a: number, b: number, c: number, d: number) => {
       const T = 32;
-      g.lineStyle(2, 0x8a6238); g.strokeRect(a * T + 1, b * T + 1, (c - a + 1) * T - 2, (d - b + 1) * T - 2);
+      const rect = (x: number, y: number) => {
+        if (pack) { g.fillStyle(0x3f2631); g.fillRect(x - 1, y - 1, 6, 9); g.fillStyle(0xeaa56c); }
+        g.fillRect(x, y, 4, 7);
+      };
+      if (pack) { g.lineStyle(4, 0x3f2631); g.strokeRect(a * T + 1, b * T + 1, (c - a + 1) * T - 2, (d - b + 1) * T - 2); }
+      g.lineStyle(2, pack ? 0xcf8254 : 0x8a6238); g.strokeRect(a * T + 1, b * T + 1, (c - a + 1) * T - 2, (d - b + 1) * T - 2);
       g.fillStyle(0x6d4a28);
       for (let x = a; x <= c + 1; x++) {
         const nx = x * T - 2 + (x == a ? 1 : x == c + 1 ? -1 : 0);
-        g.fillRect(nx, b * T - 3, 4, 7); g.fillRect(nx, (d + 1) * T - 5, 4, 7);
+        rect(nx, b * T - 3); rect(nx, (d + 1) * T - 5);
       }
-      for (let y = b + 1; y <= d; y++) { g.fillRect(a * T - 1, y * T - 3, 4, 7); g.fillRect((c + 1) * T - 3, y * T - 3, 4, 7); }
+      for (let y = b + 1; y <= d; y++) { rect(a * T - 1, y * T - 3); rect((c + 1) * T - 3, y * T - 3); }
     };
     const l = land();
     fence(l.x0, l.y0, l.x1, l.y1);

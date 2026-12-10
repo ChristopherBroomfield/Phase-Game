@@ -48,11 +48,17 @@ Then open the URL Vite prints (usually http://localhost:5173).
 | `src/scenes/WorldScene.ts` | Tilemap, objects, characters, animals, lighting, camera, input |
 | `src/scenes/FxScene.ts` | Screen-space weather and the day fade |
 
-## Swapping in an art pack
+## Art
 
-Every texture is made by a function in `src/art/art.ts` (for example `treeTex`, `charTexture`, `sheepTexture`).
-To use real sprites, load the images in `BootScene.preload()` under the same texture keys and frame names,
-then remove the matching calls. The scenes only refer to keys, so nothing else needs to change.
+The game has two art styles, switched from **🎒 Bag** (the page reloads):
+
+- **Tiny Farm** (default): [Kenney's Tiny Farm](https://kenney.nl/assets/tiny-farm) pack, CC0, in `public/assets/tiny-farm/`.
+  It covers the crops, trees, rocks, bushes, barrel, sheep, cows and farmers (recoloured to match the character creator).
+  Everything it lacks (water, houses, store, horse, dog, power kit) stays drawn in code, in the pack's palette.
+- **Drawn**: everything drawn in code, as in the original HTML game.
+
+Each texture comes from a generator in `src/art/art.ts` (for example `treeTex`, `charTexture`, `sheepTexture`), which draws
+pack tiles when the pack is loaded. To use another 16 px pack, swap the tile numbers in those generators.
 
 ## Deploying
 

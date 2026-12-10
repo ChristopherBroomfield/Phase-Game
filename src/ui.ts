@@ -1,7 +1,7 @@
 // HTML interface layered over the Phaser canvas: HUD, tool bar, toasts, menus and start screens.
 // Ported from the original game, which was already built for touch screens.
 import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES, UTIL, SKIN, COL, HATC, COAT, NAMES, ROLES, RK } from './data';
-import { charTexture, dogTexture, framePreview, CHAR_ORIGIN } from './art/art';
+import { charTexture, dogTexture, framePreview, CHAR_ORIGIN, usingPack, ART_KEY } from './art/art';
 import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
   newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH,
@@ -182,7 +182,7 @@ function openBag() {
   if (!any) s += '<p class="sub">Empty.</p>';
   if (S.rod) s += '<h3>Fish caught</h3><div class="grid">' + FISH.filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
   s += '<h3>Neighbours</h3>' + S.npcs.map(n => li('🧑‍🌾', ND[n.id].name + ' <small>' + ND[n.id].role + (n.req ? ' · has a request' : '') + '</small>', hearts(n.f, '13px'))).join('');
-  open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('cedit', '🎨 Characters', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
+  open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('cedit', '🎨 Characters', '', false, 'alt') + B('artsw', usingPack() ? '🖌️ Drawn art' : '🧩 Tiny Farm art', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
 }
 acts.howto = () => {
   S.seenHelp = true;
@@ -202,6 +202,10 @@ acts.howto = () => {
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +
     '<p class="sub">Keyboard: arrows or WASD to move, Space to use what you face.</p>' +
     '<p class="sub">Change how everyone looks any time from 🎒 Bag → 🎨 Characters.</p><div class="row">' + B('close', 'Start farming') + '</div>');
+};
+acts.artsw = () => {
+  try { localStorage.setItem(ART_KEY, usingPack() ? 'drawn' : 'pack'); } catch { /* storage blocked */ }
+  save(); location.reload();
 };
 acts.reset = () => { close(); acts.diff(''); };
 
