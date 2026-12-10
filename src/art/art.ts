@@ -1,0 +1,356 @@
+// All art is drawn in code from the original game's canvas drawing routines.
+// Each picture is rendered once into a texture at 2x resolution, then reused by sprites.
+//
+// To switch to an art pack later: load sprite sheets in BootScene under the same keys
+// (see `objTexture`, `charTexture`, `dogTexture`, `groundIndex`) and skip the matching
+// generator. Everything else in the game refers to textures only by key.
+import Phaser from 'phaser';
+import { CROPS } from '../data';
+
+const R = 2; // texture resolution multiplier (art units -> texture pixels)
+let ctx!: CanvasRenderingContext2D;
+let scene!: Phaser.Scene;
+export function initArt(s: Phaser.Scene) { scene = s; }
+
+/* ---------- drawing primitives (ported) ---------- */
+function circ(x: number, y: number, r: number) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+function rr(x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.fill();
+}
+function poly(p: number[]) { ctx.beginPath(); ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.closePath(); ctx.fill(); }
+function ell(x: number, y: number, rx: number, ry: number) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); }
+function shadow(x: number, y: number, rx: number, ry: number, a = 0.2) {
+  // Soft-edged shadow (an upgrade on the original's flat ellipse)
+  const g = ctx.createRadialGradient(x, y, 0, x, y, rx);
+  g.addColorStop(0, `rgba(0,0,0,${a * 1.3})`); g.addColorStop(0.7, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); ctx.translate(-x, -y); ctx.fillStyle = g; circ(x, y, rx); ctx.restore();
+}
+function label(txt: string, x: number, y: number, size: number, col: string) {
+  ctx.font = '700 ' + size + 'px ui-rounded,system-ui,sans-serif'; ctx.textAlign = 'center';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(40,28,16,.8)'; ctx.strokeText(txt, x, y); ctx.fillStyle = col; ctx.fillText(txt, x, y);
+}
+function canvasTex(key: string, w: number, h: number) {
+  const t = scene.textures.createCanvas(key, Math.ceil(w * R), Math.ceil(h * R))!;
+  ctx = t.getContext();
+  ctx.setTransform(R, 0, 0, R, 0, 0);
+  return t;
+}
+
+/* ---------- ground tileset ---------- */
+export const GRASS = [['#84bd6c', '#80b967'], ['#8dbb5c', '#89b758'], ['#b9ab5e', '#b4a65a'], ['#e6edf0', '#e1e9ed']];
+const LEAF = ['#4f9c4c', '#3f8b40', '#d2872c'];
+const TILE = 32, CELL = TILE * R + 2, COLS = 16;
+const groundNames: string[] = [];
+const groundIdx: Record<string, number> = {};
+export const WATER_FRAMES = 12;
+
+function grassTile(se: number, c: number, deco: number) {
+  ctx.fillStyle = GRASS[se][c]; ctx.fillRect(0, 0, TILE, TILE);
+  // faint texture so large fields don't look flat
+  ctx.fillStyle = se == 3 ? 'rgba(255,255,255,.25)' : 'rgba(255,255,255,.06)';
+  for (const [x, y] of [[5, 6], [19, 3], [27, 15], [11, 25], [24, 27], [2, 18]]) ctx.fillRect(x, y, 2, 1);
+  if (deco == 1 || deco == 2) {
+    const [a, b] = deco == 1 ? [8, 18] : [20, 7];
+    ctx.fillStyle = se == 3 ? '#c9d5db' : 'rgba(40,90,30,.28)';
+    ctx.fillRect(a, b, 2, 4); ctx.fillRect(a + 3, b + 1, 2, 3);
+  }
+  if (deco == 3 || deco == 4) {
+    const x = deco == 3 ? 13 : 17;
+    ctx.fillStyle = 'rgba(40,90,30,.35)'; ctx.fillRect(x - 0.5, 15, 1, 4);
+    ctx.fillStyle = deco == 3 ? '#fff3a8' : '#f4c1d8'; circ(x, 14, 2.2);
+    ctx.fillStyle = deco == 3 ? '#e0b83a' : '#e08aac'; circ(x, 14, 0.9);
+  }
+}
+function pathTile(se: number, v: number) {
+  ctx.fillStyle = se == 3 ? '#d6cbb8' : '#cfae7c'; ctx.fillRect(0, 0, TILE, TILE);
+  ctx.fillStyle = 'rgba(120,90,50,.25)';
+  const d = v ? [[6, 20], [22, 9], [14, 4], [27, 25]] : [[12, 14], [3, 5], [25, 18], [9, 27]];
+  for (const [x, y] of d) ctx.fillRect(x, y, 3, 2);
+  ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(v ? 18 : 6, v ? 22 : 10, 2, 2);
+}
+function waterTile(se: number, f: number, edge: boolean) {
+  const winter = se == 3;
+  ctx.fillStyle = winter ? '#a9d3e6' : '#5aa7cc'; ctx.fillRect(0, 0, TILE, TILE);
+  ctx.fillStyle = winter ? 'rgba(255,255,255,.55)' : 'rgba(255,255,255,.3)';
+  const s = winter ? 0 : Math.sin((f / WATER_FRAMES) * Math.PI * 2) * 4;
+  ctx.fillRect(6 + s, 13, 10, 1.6); ctx.fillRect(16 - s, 19, 8, 1.6);
+  if (edge) { ctx.fillStyle = 'rgba(30,70,100,.25)'; ctx.fillRect(0, 0, TILE, 4); }
+}
+function soilTile(wet: boolean, manure: boolean, winter: boolean) {
+  ctx.fillStyle = wet ? '#5e3d28' : '#8a5f40'; ctx.fillRect(0, 0, TILE, TILE);
+  ctx.fillStyle = wet ? '#4e3120' : '#77502f'; for (let k = 0; k < 4; k++) ctx.fillRect(2, 3 + k * 8, TILE - 4, 3);
+  if (wet) { ctx.fillStyle = 'rgba(255,255,255,.08)'; for (let k = 0; k < 4; k++) ctx.fillRect(4, 3 + k * 8, 10, 1); }
+  if (manure) { ctx.fillStyle = '#2f1f14'; for (const [x, y] of [[5, 6], [12, 20], [20, 9], [26, 24], [8, 28], [17, 15], [24, 3]]) circ(x, y, 1.5); }
+  if (winter) { ctx.fillStyle = 'rgba(240,246,248,.55)'; ctx.fillRect(0, 0, TILE, TILE); }
+}
+
+export function buildGroundTileset() {
+  const tiles: [string, () => void][] = [];
+  for (let se = 0; se < 4; se++) {
+    for (let c = 0; c < 2; c++) for (let d = 0; d < 3; d++) tiles.push([`grass-${se}-${c}-${d}`, () => grassTile(se, c, d)]);
+    tiles.push([`grass-${se}-0-3`, () => grassTile(se, 0, 3)], [`grass-${se}-0-4`, () => grassTile(se, 0, 4)]);
+    for (let v = 0; v < 2; v++) tiles.push([`path-${se == 3 ? 1 : 0}-${v}-${se}`, () => pathTile(se, v)]);
+  }
+  for (let f = 0; f < WATER_FRAMES; f++) for (const e of [0, 1]) tiles.push([`water-0-${f}-${e}`, () => waterTile(0, f, !!e)]);
+  for (const e of [0, 1]) tiles.push([`water-1-0-${e}`, () => waterTile(3, 0, !!e)]);
+  for (const w of [0, 1]) for (const m of [0, 1]) for (const wi of [0, 1]) tiles.push([`soil-${w}-${m}-${wi}`, () => soilTile(!!w, !!m, !!wi)]);
+
+  const rows = Math.ceil(tiles.length / COLS);
+  const t = scene.textures.createCanvas('ground', COLS * CELL, rows * CELL)!;
+  const c = t.getContext();
+  tiles.forEach(([name, fn], i) => {
+    const x = (i % COLS) * CELL + 1, y = Math.floor(i / COLS) * CELL + 1;
+    ctx = c; c.save(); c.translate(x, y); c.scale(R, R); c.beginPath(); c.rect(0, 0, TILE, TILE); c.clip(); fn(); c.restore();
+    // extrude edges by 1px so tiles never show seams when zoomed
+    const s = TILE * R;
+    c.drawImage(c.canvas, x, y, s, 1, x, y - 1, s, 1); c.drawImage(c.canvas, x, y + s - 1, s, 1, x, y + s, s, 1);
+    c.drawImage(c.canvas, x, y - 1, 1, s + 2, x - 1, y - 1, 1, s + 2); c.drawImage(c.canvas, x + s - 1, y - 1, 1, s + 2, x + s, y - 1, 1, s + 2);
+    groundIdx[name] = i; groundNames[i] = name;
+  });
+  t.refresh();
+}
+export const groundIndex = (name: string) => groundIdx[name] ?? 0;
+
+/* ---------- object textures ---------- */
+/** ox/oy: anchor point in art units from the tile's top-left. fx/fy: the same point as a texture origin (0..1). */
+export interface TexRef { key: string; ox: number; oy: number; fx: number; fy: number }
+const refs: Record<string, TexRef> = {};
+/** Builds (once) a texture spanning [l,t]..[r,b] around a tile, anchored at (ax,ay). */
+function objTex(key: string, l: number, t: number, r: number, b: number, ax: number, ay: number, draw: (px: number, py: number) => void): TexRef {
+  if (refs[key]) return refs[key];
+  const w = r - l, h = b - t, tex = canvasTex(key, w, h);
+  draw(-l, -t);
+  tex.refresh();
+  return (refs[key] = { key, ox: ax, oy: ay, fx: (ax - l) / w, fy: (ay - t) / h });
+}
+
+export function treeTex(se: number, g: number) {
+  return objTex(`tree-${se}-${Math.min(g, 3)}`, -4, -20, 36, 34, 16, 29, (px, py) => {
+    shadow(px + 16, py + 29, 12, 4.5);
+    if (g < 3) {
+      ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 15, py + 18, 2.5, 10);
+      ctx.fillStyle = se == 3 ? '#b9c7c4' : LEAF[Math.min(se, 2)]; circ(px + 16, py + 16, 4 + g * 2);
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; circ(px + 15, py + 14, 1.5 + g);
+      return;
+    }
+    ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 12.5, py + 12, 7, 18);
+    ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.fillRect(px + 16.5, py + 12, 3, 18);
+    if (se == 3) {
+      ctx.strokeStyle = '#7a5536'; ctx.lineWidth = 2.5; ctx.beginPath();
+      ctx.moveTo(px + 16, py + 14); ctx.lineTo(px + 6, py + 2); ctx.moveTo(px + 16, py + 14); ctx.lineTo(px + 26, py + 1);
+      ctx.moveTo(px + 16, py + 12); ctx.lineTo(px + 16, py - 6); ctx.stroke();
+      ctx.fillStyle = '#f4f8fa'; circ(px + 7, py + 1, 3.5); circ(px + 25, py, 3.5); circ(px + 16, py - 6, 4);
+    } else {
+      const c = LEAF[se];
+      ctx.fillStyle = 'rgba(0,0,0,.12)'; circ(px + 8, py + 12, 10); circ(px + 24, py + 12, 10);
+      ctx.fillStyle = c; circ(px + 7, py + 10, 10); circ(px + 25, py + 10, 10); circ(px + 16, py + 2, 13);
+      ctx.fillStyle = 'rgba(255,255,255,.14)'; circ(px + 12, py - 2, 6); circ(px + 6, py + 6, 3.5);
+      ctx.fillStyle = 'rgba(0,0,0,.1)'; circ(px + 21, py + 12, 7);
+      if (se == 2) { ctx.fillStyle = '#e8a33c'; circ(px + 20, py - 3, 2.5); circ(px + 5, py + 12, 2); ctx.fillStyle = '#b5552d'; circ(px + 27, py + 7, 2); }
+    }
+  });
+}
+export function rockTex(se: number) {
+  return objTex(`rock-${se == 3 ? 1 : 0}`, 0, 2, 32, 34, 16, 27, (px, py) => {
+    shadow(px + 16, py + 27, 13, 4.5);
+    ctx.fillStyle = '#8f9299'; poly([px + 5, py + 26, px + 7, py + 13, px + 15, py + 7, px + 25, py + 11, px + 28, py + 26]);
+    ctx.fillStyle = '#767980'; poly([px + 18, py + 26, px + 25, py + 11, px + 28, py + 26]);
+    ctx.fillStyle = '#b4b7bd'; poly([px + 9, py + 14, px + 15, py + 9, px + 21, py + 12, px + 13, py + 17]);
+    if (se == 3) { ctx.fillStyle = '#f4f8fa'; poly([px + 8, py + 12, px + 15, py + 7, px + 24, py + 10, px + 16, py + 12]); }
+  });
+}
+export function bushTex(se: number, berries: boolean) {
+  return objTex(`bush-${se == 3 ? 1 : 0}-${berries ? 1 : 0}`, 0, 2, 32, 32, 16, 26, (px, py) => {
+    shadow(px + 16, py + 26, 12, 3.5);
+    ctx.fillStyle = se == 3 ? '#93a59a' : '#3f8a45'; circ(px + 11, py + 19, 8); circ(px + 21, py + 19, 8); circ(px + 16, py + 13, 8);
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; circ(px + 14, py + 11, 3.5);
+    if (berries) { ctx.fillStyle = '#5a55d6'; circ(px + 10, py + 17, 2.3); circ(px + 20, py + 15, 2.3); circ(px + 16, py + 22, 2.3); circ(px + 23, py + 22, 2); ctx.fillStyle = 'rgba(255,255,255,.5)'; circ(px + 9.3, py + 16.3, 0.7); circ(px + 19.3, py + 14.3, 0.7); }
+  });
+}
+export function cropTex(t: string, s: number) {
+  return objTex(`crop-${t}-${s}`, 0, -6, 32, 34, 16, 24, (px, py) => {
+    const c = CROPS[t], r = Math.min(1, s / c.days), ripe = s >= c.days, sp = [[8, 9], [23, 11], [15, 23]];
+    for (const [ax, ay] of sp) {
+      const x = px + ax, y = py + ay;
+      if (s == 0) { ctx.fillStyle = '#6fbf4a'; ctx.fillRect(x - 1, y - 3, 2, 5); ctx.fillRect(x - 3, y - 4, 3, 2); ctx.fillRect(x + 1, y - 5, 3, 2); continue; }
+      if (t == 'wheat') {
+        ctx.fillStyle = ripe ? '#d9b13b' : '#7fbf4f'; const hgt = 6 + r * 12;
+        for (let k = -1; k <= 1; k++) ctx.fillRect(x + k * 3 - 0.8, y + 4 - hgt, 1.6, hgt);
+        if (ripe) { ctx.fillStyle = '#f0cf5a'; for (let k = -1; k <= 1; k++) rr(x + k * 3 - 2, y + 2 - hgt, 4, 7, 2); }
+      } else if (t == 'carrot') {
+        ctx.fillStyle = '#4fae45'; const z = 2 + r * 4; circ(x - z * 0.6, y - z * 0.4, z * 0.8); circ(x + z * 0.6, y - z * 0.4, z * 0.8); circ(x, y - z, z * 0.8);
+        if (ripe) { ctx.fillStyle = '#ef8a2b'; poly([x - 3.5, y + 1, x + 3.5, y + 1, x, y + 8]); }
+      } else {
+        ctx.fillStyle = '#3f9a48'; const z = 3 + r * 4.5; circ(x, y, z); ctx.fillStyle = '#57b25b'; circ(x - z * 0.3, y - z * 0.3, z * 0.55);
+        if (ripe) { ctx.fillStyle = '#fff'; circ(x + 2, y - 2, 1.6); circ(x - 3, y + 1, 1.4); ctx.fillStyle = '#c79a5b'; circ(x + 3, y + 5, 2.6); }
+      }
+    }
+  });
+}
+export function houseTex(lvl: number, roof: string | null, own: string) {
+  return objTex(`house-${lvl}-${roof || 'p'}-${own == 'p' ? 'p' : 'n'}`, -4, -10, 68, 68, 32, 62, (px, py) => {
+    const L = lvl;
+    shadow(px + 32, py + 62, 34, 5.5, 0.22);
+    const wall = ['#8d6f50', '#a37c52', '#9b6b3f', '#f3e6c8'][L - 1], rf = roof || ['#75685a', '#7d5a3c', '#5f4334', '#b9553d'][L - 1];
+    if (L >= 3) { ctx.fillStyle = '#8d8d93'; ctx.fillRect(px + 44, py - 6, 10, 18); ctx.fillStyle = '#6d6d75'; ctx.fillRect(px + 43, py - 8, 12, 4); }
+    ctx.fillStyle = wall; ctx.fillRect(px + 5, py + 26, 54, 35);
+    ctx.fillStyle = 'rgba(60,35,15,.28)';
+    if (L == 1) { for (let k = 0; k < 6; k++) ctx.fillRect(px + 8 + k * 9 + (k % 2), py + 26, 1.5, 35); }
+    else if (L == 2) { for (let k = 0; k < 6; k++) ctx.fillRect(px + 9 + k * 9, py + 26, 1.2, 35); }
+    else if (L == 3) { for (let k = 0; k < 4; k++) ctx.fillRect(px + 5, py + 33 + k * 8, 54, 1.6); }
+    else { ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 5, py + 26, 54, 3); ctx.fillRect(px + 5, py + 26, 3, 35); ctx.fillRect(px + 56, py + 26, 3, 35); ctx.fillRect(px + 30, py + 26, 3, 35); }
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(px + 5, py + 26, 54, 4); // eave shadow
+    ctx.fillStyle = rf; poly([px - 2, py + 28, px + 10, py + 4, px + 54, py + 4, px + 66, py + 28]);
+    ctx.fillStyle = 'rgba(0,0,0,.14)'; for (let k = 1; k < 4; k++) ctx.fillRect(px + 10 - k * 3 + 1, py + 4 + k * 6, 44 + k * 6 - 2, 1.5);
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; poly([px + 10, py + 4, px + 54, py + 4, px + 55, py + 6, px + 9, py + 6]);
+    if (L == 1) { ctx.fillStyle = '#4f463c'; ctx.fillRect(px + 18, py + 10, 9, 6); ctx.fillRect(px + 40, py + 17, 8, 5); ctx.fillStyle = '#9a8a72'; ctx.fillRect(px + 30, py + 8, 10, 5); }
+    ctx.fillStyle = L == 4 ? '#4f7d4a' : '#5b3d27'; rr(px + 11, py + 38, 14, 23, 2); ctx.fillStyle = '#e8c35a'; circ(px + 22, py + 50, 1.4);
+    if (L >= 2 || own != 'p') {
+      ctx.fillStyle = '#bfe1ee'; ctx.fillRect(px + 38, py + 36, 14, 12);
+      ctx.fillStyle = 'rgba(255,255,255,.45)'; poly([px + 39, py + 37, px + 43, py + 37, px + 39, py + 42]);
+      ctx.fillStyle = 'rgba(60,35,15,.6)'; ctx.fillRect(px + 44.3, py + 36, 1.4, 12); ctx.fillRect(px + 38, py + 41.3, 14, 1.4);
+      if (L == 4) { ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 37, py + 48, 16, 3); ctx.fillStyle = '#e8627a'; circ(px + 40, py + 47, 2); circ(px + 50, py + 47, 2); ctx.fillStyle = '#ffd24a'; circ(px + 45, py + 47, 2); }
+    }
+  });
+}
+export function storeTex() {
+  return objTex('store', -4, -2, 68, 68, 32, 62, (px, py) => {
+    shadow(px + 32, py + 62, 35, 5.5, 0.22);
+    ctx.fillStyle = '#ead9b2'; ctx.fillRect(px + 3, py + 24, 58, 37);
+    ctx.fillStyle = 'rgba(60,35,15,.2)'; for (let k = 0; k < 4; k++) ctx.fillRect(px + 3, py + 40 + k * 6, 58, 1.3);
+    ctx.fillStyle = '#55677a'; poly([px - 2, py + 26, px + 8, py + 2, px + 56, py + 2, px + 66, py + 26]);
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; poly([px + 8, py + 2, px + 56, py + 2, px + 57, py + 4, px + 7, py + 4]);
+    ctx.fillStyle = '#3c2f22'; rr(px + 15, py + 8, 34, 12, 3); label('STORE', px + 32, py + 17.5, 8, '#ffe08a');
+    for (let k = 0; k < 8; k++) { ctx.fillStyle = k % 2 ? '#fff7ea' : '#c9463a'; ctx.fillRect(px + k * 8, py + 25, 8.2, 8); }
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(px + 3, py + 33, 58, 3);
+    ctx.fillStyle = '#6b4a2a'; rr(px + 10, py + 39, 14, 22, 2); ctx.fillStyle = '#e8c35a'; circ(px + 21, py + 51, 1.4);
+    ctx.fillStyle = '#bfe1ee'; ctx.fillRect(px + 33, py + 39, 22, 13);
+    ctx.fillStyle = '#d99a2b'; circ(px + 38, py + 48, 2.6); ctx.fillStyle = '#5c8a3c'; circ(px + 44, py + 48, 2.6); ctx.fillStyle = '#c9463a'; circ(px + 50, py + 48, 2.6);
+  });
+}
+export function propTex(k: string, n = 0) {
+  switch (k) {
+    case 'barrel': return objTex(`barrel-${n}`, 0, 0, 32, 34, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 10, 3);
+      ctx.fillStyle = '#8a5a34'; rr(px + 7, py + 6, 18, 24, 4); ctx.fillStyle = 'rgba(0,0,0,.15)'; ctx.fillRect(px + 18, py + 7, 6, 22);
+      ctx.fillStyle = '#5f6368'; ctx.fillRect(px + 7, py + 11, 18, 2); ctx.fillRect(px + 7, py + 23, 18, 2);
+      ctx.fillStyle = '#3f2a18'; ell(px + 16, py + 8, 8, 3.5);
+      if (n > 0) { ctx.fillStyle = '#5aa7cc'; ell(px + 16, py + 8, 7 * Math.min(1, 0.4 + n / 4 * 0.6), 3); }
+    });
+    case 'well': return objTex('well', -2, -12, 34, 34, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 14, 4);
+      ctx.fillStyle = '#8f9299'; rr(px + 4, py + 14, 24, 16, 5); ctx.fillStyle = '#3d6f8f'; ell(px + 16, py + 18, 8, 4);
+      ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 5, py - 2, 3, 18); ctx.fillRect(px + 24, py - 2, 3, 18); ctx.fillStyle = '#9b5a3c'; poly([px + 1, py + 1, px + 16, py - 10, px + 31, py + 1]);
+    });
+    case 'coop': return objTex(`coop-${n}`, -2, 0, 34, 34, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 15, 3.5);
+      ctx.fillStyle = '#b98a52'; ctx.fillRect(px + 3, py + 12, 26, 17); ctx.fillStyle = '#8f3f32'; poly([px, py + 13, px + 16, py + 1, px + 32, py + 13]);
+      ctx.fillStyle = '#3f2a18'; rr(px + 12, py + 18, 8, 11, 3); ctx.fillStyle = '#fff'; circ(px + 26, py + 27, 3.5); circ(px + 28, py + 23.5, 2.2); ctx.fillStyle = '#d0503f'; circ(px + 28.5, py + 21.5, 1.2);
+      ctx.fillStyle = '#fff7df'; for (let k = 0; k < n; k++) ell(px + 5 + k * 5, py + 28, 2, 2.6);
+    });
+    case 'hive': return objTex(`hive-${n}`, 0, 0, 32, 34, 16, 29, (px, py) => {
+      shadow(px + 16, py + 29, 10, 3);
+      ctx.fillStyle = '#e0b24a'; rr(px + 7, py + 10, 18, 19, 6); ctx.fillStyle = '#b98728'; for (let k = 0; k < 3; k++) ctx.fillRect(px + 7, py + 14 + k * 5, 18, 1.6);
+      ctx.fillStyle = '#3f2a18'; circ(px + 16, py + 24, 2.4); ctx.fillStyle = '#8a5a34'; poly([px + 4, py + 12, px + 16, py + 3, px + 28, py + 12]);
+      if (n > 0) { ctx.fillStyle = '#f2b63a'; circ(px + 26, py + 27, 3.2); }
+    });
+    case 'scare': return objTex('scare', 0, -6, 32, 34, 16, 30, (px, py) => {
+      shadow(px + 16, py + 30, 8, 2.5);
+      ctx.fillStyle = '#7a5536'; ctx.fillRect(px + 15, py + 4, 2.6, 26); ctx.fillRect(px + 4, py + 12, 24, 2.6);
+      ctx.fillStyle = '#b5523b'; rr(px + 9, py + 11, 14, 12, 3); ctx.fillStyle = '#ead9a8'; circ(px + 16, py + 6, 5); ctx.fillStyle = '#8a6a2f'; rr(px + 8, py + 1, 16, 3, 1.5); rr(px + 12, py - 4, 8, 6, 2);
+      ctx.fillStyle = '#3a2a1a'; ctx.fillRect(px + 13.5, py + 5, 1.5, 1.5); ctx.fillRect(px + 17, py + 5, 1.5, 1.5);
+    });
+    case 'kennel': return objTex('kennel', 0, 0, 32, 34, 16, 29, (px, py) => {
+      shadow(px + 16, py + 29, 13, 3);
+      ctx.fillStyle = '#a37c52'; ctx.fillRect(px + 5, py + 13, 22, 16); ctx.fillStyle = '#8f3f32'; poly([px + 2, py + 14, px + 16, py + 3, px + 30, py + 14]); ctx.fillStyle = '#3f2a18'; rr(px + 11, py + 18, 10, 11, 4);
+    });
+  }
+  return null;
+}
+
+/* ---------- characters ---------- */
+export const WALK_FRAMES = 8;
+/** Sprite sheet for a person: frame 'idle' plus 'w0'..'w7'. Anchor at the feet. */
+export function charTexture(skin: string, shirt: string, hat: string) {
+  const key = `char-${skin}-${shirt}-${hat}`;
+  if (scene.textures.exists(key)) return key;
+  const FW = 32, FH = 44, n = WALK_FRAMES + 1, tex = canvasTex(key, FW * n, FH);
+  for (let f = 0; f < n; f++) {
+    const ph = f == 0 ? 0 : ((f - 1) / WALK_FRAMES) * Math.PI * 2;
+    const bob = f == 0 ? 0 : -Math.abs(Math.sin(ph)) * 2, l = f == 0 ? 0 : Math.sin(ph) * 2.5;
+    const ox = f * FW, cx = ox + 16, cy = 10 + 14 + bob;
+    shadow(ox + 16, 10 + 28, 8.5, 3.2, 0.24);
+    ctx.fillStyle = '#4a3b2a'; ctx.fillRect(cx - 5, cy + 7, 4, 6 + l); ctx.fillRect(cx + 1, cy + 7, 4, 6 - l);
+    ctx.fillStyle = shirt; rr(cx - 7, cy - 4, 14, 13, 3.5);
+    ctx.fillStyle = 'rgba(0,0,0,.12)'; rr(cx + 1, cy - 4, 6, 13, 3);
+    ctx.fillStyle = skin; circ(cx, cy - 9, 6.2);
+    ctx.fillStyle = hat; rr(cx - 9.5, cy - 13.5, 19, 3.4, 1.5); rr(cx - 5.5, cy - 19, 11, 7, 2.5);
+    ctx.fillStyle = 'rgba(255,255,255,.18)'; rr(cx - 4.5, cy - 18, 4, 2.5, 1);
+    ctx.fillStyle = '#3a2a1a'; ctx.fillRect(cx - 3 + 1.5, cy - 9, 1.6, 2.2); ctx.fillRect(cx + 1.4 + 1.5, cy - 9, 1.6, 2.2);
+    ctx.fillStyle = 'rgba(220,110,100,.35)'; circ(cx + 4.5, cy - 6.5, 1.3);
+    tex.add(f == 0 ? 'idle' : 'w' + (f - 1), 0, ox * R, 0, FW * R, FH * R);
+  }
+  tex.refresh();
+  return key;
+}
+export const CHAR_ORIGIN = [16 / 32, 38 / 44];
+
+/** Dog sheet: 'w0'..'w7' running, 'i0'..'i5' idle tail wag. */
+export function dogTexture(coat: string, patch: string, ears: number) {
+  const key = `dog-${coat}-${patch}-${ears}`;
+  if (scene.textures.exists(key)) return key;
+  const FW = 38, FH = 36, n = WALK_FRAMES + 6, tex = canvasTex(key, FW * n, FH);
+  for (let f = 0; f < n; f++) {
+    const moving = f < WALK_FRAMES, ph = moving ? (f / WALK_FRAMES) * Math.PI * 2 : ((f - WALK_FRAMES) / 6) * Math.PI * 2;
+    const ox = f * FW, cx = ox + 19, cy = 4 + 20 + (moving ? -Math.abs(Math.sin(ph)) * 1.5 : 0), s = 1, l = moving ? Math.sin(ph) * 1.5 : 0;
+    shadow(ox + 19, 4 + 29, 9.5, 2.6, 0.2);
+    ctx.strokeStyle = coat; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(cx - s * 7, cy - 2);
+    ctx.lineTo(cx - s * 11, cy - 8 + Math.sin(ph * (moving ? 1.1 : 1)) * 2.5); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = coat; ctx.fillRect(cx - 6, cy + 2, 2.8, 6 + l); ctx.fillRect(cx + 3.4, cy + 2, 2.8, 6 - l);
+    rr(cx - 8, cy - 4, 16, 9, 4.5);
+    if (patch) { ctx.fillStyle = patch; circ(cx - s * 2, cy - 1, 3); circ(cx + s * 3, cy + 2, 2); }
+    ctx.fillStyle = coat; circ(cx + s * 8, cy - 6, 5.2); rr(cx + s * 11.5 - 2.8, cy - 6, 5.6, 4.2, 2);
+    ctx.fillStyle = patch || 'rgba(0,0,0,.28)';
+    if (ears) poly([cx + s * 5, cy - 9, cx + s * 7, cy - 15, cx + s * 9.5, cy - 10]); else ell(cx + s * 5.2, cy - 5.5, 2.4, 4.6);
+    ctx.fillStyle = '#1f1a17'; circ(cx + s * 14, cy - 4.6, 1.3); ctx.fillRect(cx + s * 9 - 0.7, cy - 8, 1.5, 1.8);
+    tex.add(moving ? 'w' + f : 'i' + (f - WALK_FRAMES), 0, ox * R, 0, FW * R, FH * R);
+  }
+  tex.refresh();
+  return key;
+}
+export const DOG_ORIGIN = [19 / 38, 33 / 36];
+
+/* ---------- small effect textures ---------- */
+export function buildFxTextures() {
+  const radial = (key: string, r: number, stops: [number, string][]) => {
+    const t = canvasTex(key, r * 2, r * 2);
+    const g = ctx.createRadialGradient(r, r, 0, r, r, r);
+    for (const [o, c] of stops) g.addColorStop(o, c);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, r * 2, r * 2);
+    t.refresh();
+  };
+  radial('glow', 46, [[0, 'rgba(255,205,110,.9)'], [0.35, 'rgba(255,190,90,.35)'], [1, 'rgba(255,180,80,0)']]);
+  radial('lamp', 64, [[0, 'rgba(255,230,170,.55)'], [0.5, 'rgba(255,210,140,.18)'], [1, 'rgba(255,200,120,0)']]);
+  radial('dot', 4, [[0, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']]);
+  radial('smoke', 8, [[0, 'rgba(255,255,255,.9)'], [0.6, 'rgba(255,255,255,.4)'], [1, 'rgba(255,255,255,0)']]);
+  const shape = (key: string, w: number, h: number, fn: () => void) => { const t = canvasTex(key, w, h); fn(); t.refresh(); };
+  shape('rain', 2, 14, () => { const g = ctx.createLinearGradient(0, 0, 0, 14); g.addColorStop(0, 'rgba(215,232,250,0)'); g.addColorStop(1, 'rgba(215,232,250,.8)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 2, 14); });
+  shape('flake', 6, 6, () => { ctx.fillStyle = '#fff'; circ(3, 3, 2.2); });
+  shape('leaf', 8, 6, () => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(4, 3, 3.6, 2, 0.4, 0, 7); ctx.fill(); });
+  shape('petal', 5, 4, () => { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(2.5, 2, 2.2, 1.4, 0, 0, 7); ctx.fill(); });
+  shape('chip', 4, 3, () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 4, 3); });
+  shape('spark', 9, 9, () => { ctx.fillStyle = '#fff'; poly([4.5, 0, 5.5, 3.5, 9, 4.5, 5.5, 5.5, 4.5, 9, 3.5, 5.5, 0, 4.5, 3.5, 3.5]); });
+  // bees buzzing around a hive: 48 frames of three bees on looping paths
+  const BF = 48, bt = canvasTex('bees', 32 * BF, 32);
+  for (let f = 0; f < BF; f++) {
+    const t = (f / BF) * Math.PI * 2;
+    for (let k = 0; k < 3; k++) {
+      const x = f * 32 + 16 + Math.sin(3 * t + k * 2) * 11, y = 8 + Math.cos(4 * t + k * 2.3) * 7;
+      ctx.fillStyle = 'rgba(255,255,255,.7)'; circ(x - 0.8, y - 1.3, 1); circ(x + 0.8, y - 1.3, 1);
+      ctx.fillStyle = '#3c2f22'; circ(x, y, 1.3); ctx.fillStyle = '#f2c03a'; ctx.fillRect(x - 0.4, y - 1, 0.8, 2);
+    }
+    bt.add('b' + f, 0, f * 32 * R, 0, 32 * R, 32 * R);
+  }
+  bt.refresh();
+}

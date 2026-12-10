@@ -1,0 +1,551 @@
+// Game state and rules, ported from the original HTML version.
+// Rendering lives in scenes/WorldScene.ts and menus in ui.ts; this file only talks to them through `hooks`.
+import {
+  IT, CROPS, SEEDS, DIFF, RAINP, SEAS, CW, CH, ROLES, RK, NAMES, SKIN, COL, HATC, COAT, ROOFS, SAVE_KEY, DAYLEN, RECIPES
+} from './data';
+
+/* ---------- types ---------- */
+export interface Obj { k: string; [key: string]: any }
+export interface Look { name: string; skin: string; shirt: string; hat: string }
+export interface Player { x: number; y: number; dir: number; hp: number; food: number; drink: number; en: number }
+export interface Dog { name: string; coat: string; patch: string; ears: number; x: number; y: number; dir: number; pet: number }
+export interface NeighbourDef { name: string; role: string; skin: string; shirt: string; hat: string; roof: string; hl: number; hx: number; hy: number }
+export interface Npc {
+  id: string; x: number; y: number; dir: number; f: number; talk: boolean; gift: boolean; tr: boolean;
+  stock: Record<string, number>; purse: number; can: number; in: boolean; req: any; help: number; plots: number[];
+}
+export interface State {
+  v: number; diff: number; day: number; min: number; rain: boolean; W: number; H: number;
+  g: number[]; o: (Obj | null)[]; hp: { x: number; y: number }; pond: { x: number; y: number };
+  nd: Record<string, NeighbourDef>; look: Look; p: Player; inv: Record<string, number>; coins: number;
+  can: number; canMax: number; home: { lvl: number; [k: string]: any }; npcs: Npc[]; animals: any[];
+  rod: number; fish: boolean; ride: number | null; seed: string; hoe: boolean; faints: number; won: boolean;
+  seenHelp: boolean; dog: Dog | null; caught: Record<string, number>; wind?: number; pw?: any;
+}
+export interface Config {
+  diff: number; n: number; p: Look; dog: { name: string; coat: string; patch: string; ears: number };
+  nb: { name: string; role: string; skin: string; shirt: string; hat: string }[];
+}
+
+/* ---------- hooks: filled in by the renderer and UI ---------- */
+export const hooks = {
+  toast: (_m: string) => {},
+  float: (_txt: string, _x: number, _y: number) => {},
+  tile: (_i: number) => {}, // one tile changed
+  world: () => {}, // many tiles changed, or a whole new world
+  burst: (_kind: string, _x: number, _y: number) => {}, // particle effect at a tile
+  open: (_html: string) => {}, // open a modal sheet
+  dayFade: () => {}
+};
+
+/* ---------- state ---------- */
+export let S!: State;
+export let P!: Player;
+export let W = 54, H = 40;
+export let HOME = { x: 10, y: 24 }, POND = { x: 26, y: 17 };
+export let ND: Record<string, NeighbourDef & Record<string, any>> = {};
+
+type Job = { x?: number; y?: number; dog?: number; tries: number };
+export const rt = {
+  path: [] as number[][], Q: [] as Job[], job: null as Job | null, busy: 0,
+  act: null as null | { x: number; y: number; t: number },
+  now: 0, keys: {} as Record<string, boolean>, face: [0, 1], started: false,
+  DR: { path: [] as number[][], t: 0, hold: 0, moving: false, bub: null as null | { t: string; ttl: number } },
+  warnF: false, warnD: false
+};
+
+/* ---------- helpers ---------- */
+export const I = (x: number, y: number) => y * W + x;
+export const inb = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H;
+export const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
+export const rnd = (n: number) => Math.floor(Math.random() * n);
+export const pick = <T>(a: T[]) => a[rnd(a.length)];
+export const cnt = (k: string) => (k == 'coins' ? S.coins : S.inv[k] || 0);
+export const add = (k: string, n: number) => { if (k == 'coins') S.coins += n; else S.inv[k] = (S.inv[k] || 0) + n; };
+export const season = () => Math.floor((S.day - 1) / 5) % 4;
+export const D = () => DIFF[S.diff == null ? 1 : S.diff];
+export const npc = (id: string) => S.npcs.find(n => n.id == id)!;
+export function hash(x: number, y: number) {
+  let h = (x * 374761393 + y * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+export function land() { const e = S.home.land; return { x0: HOME.x - 1, y0: HOME.y + 3, x1: HOME.x + 7 + (e ? 3 : 0), y1: HOME.y + 8 + (e ? 2 : 0) }; }
+export function inLand(x: number, y: number) { const l = land(); return x >= l.x0 && x <= l.x1 && y >= l.y0 && y <= l.y1; }
+function homeRects() { return [[HOME.x - 2, HOME.y - 1, 19, 13], [POND.x, POND.y - 7, 5, 5], ...Object.values(ND).map(d => [d.hx - 2, d.hy - 1, 10, 9])]; }
+function inHomeRect(x: number, y: number) { return homeRects().some(([a, b, w, h]) => x >= a && x < a + w && y >= b && y < b + h); }
+export function walk(x: number, y: number) {
+  if (!inb(x, y)) return false;
+  const i = I(x, y);
+  if (S.g[i] == 2) return false;
+  const o = S.o[i];
+  return !o || o.k == 'crop';
+}
+function fl(txt: string, x = P.x, y = P.y) { hooks.float(txt, x, y); }
+const toast = (m: string) => hooks.toast(m);
+
+/* ---------- character defaults ---------- */
+export function defCfg(): Config {
+  return {
+    diff: 1, n: 3, p: { name: 'Farmer', skin: SKIN[1], shirt: COL[0], hat: HATC[0] },
+    dog: { name: 'Patch', coat: COAT[0], patch: '#f3ede2', ears: 0 },
+    nb: NAMES.map((name, i) => ({ name, role: RK[i % RK.length], skin: SKIN[(i * 2 + 1) % 5], shirt: COL[(i + 1) % COL.length], hat: HATC[(i + 1) % HATC.length] }))
+  };
+}
+
+/* ---------- world generation ---------- */
+export function newGame(C: Config) {
+  const df = C.diff;
+  const inv = [
+    { bread: 4, berry: 6, potato_seed: 6, carrot_seed: 5, wheat_seed: 3, wood: 4 },
+    { bread: 2, berry: 4, potato_seed: 4, carrot_seed: 3, wheat_seed: 2, wood: 2 },
+    { bread: 1, berry: 2, potato_seed: 3, carrot_seed: 2, wheat_seed: 1 }
+  ][df] as Record<string, number>;
+  S = {
+    v: 1, diff: df, day: 1, min: 360, rain: false, g: [], o: [], W: 0, H: 0, hp: { x: 0, y: 0 }, pond: { x: 0, y: 0 }, nd: {},
+    look: Object.assign({}, C.p),
+    p: { x: 0, y: 0, dir: 1, hp: 100, food: [85, 75, 65][df], drink: [85, 75, 65][df], en: 100 },
+    inv, coins: [25, 12, 5][df], can: 6, canMax: 10,
+    home: { lvl: 1, barrel: 0, bw: 0, well: 0, coop: 0, eggs: 0, land: 0, blanket: 0 },
+    npcs: [], animals: [], rod: 0, fish: false, ride: null, seed: 'potato_seed', hoe: false, faints: 0, won: false, seenHelp: false,
+    dog: null, caught: {}
+  };
+  gen(C);
+  S.p.x = HOME.x; S.p.y = HOME.y + 2;
+  S.dog = Object.assign({}, C.dog, { x: HOME.x + 1, y: HOME.y + 2, dir: 1, pet: 0 });
+  boot();
+}
+
+function gen(C: Config) {
+  const n = C.n, slots = n + 2, cols = Math.max(2, Math.ceil(Math.sqrt(slots * 1.3))), rows = Math.max(2, Math.ceil(slots / cols));
+  W = S.W = cols * CW + 4; H = S.H = rows * CH + 4;
+  const pc = [cols >> 1, rows >> 1], org = (c: number, r: number) => [c * CW + 2, r * CH + 2];
+  let [a0, b0] = org(pc[0], pc[1]);
+  POND = S.pond = { x: a0 + 10, y: b0 + 7 };
+  [a0, b0] = org(pc[0] - 1, pc[1]);
+  HOME = S.hp = { x: a0 + 3, y: b0 + 2 };
+  const cells: number[][] = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
+    if (!(r == pc[1] && (c == pc[0] || c == pc[0] - 1))) cells.push([c, r, Math.hypot(c - pc[0], r - pc[1]) + Math.random() * 0.3]);
+  cells.sort((a, b) => a[2] - b[2]);
+  const ponds = [[POND.x, POND.y, 5.4, 3.5]];
+  cells.slice(n).forEach(([c, r]) => { const [a, b] = org(c, r); ponds.push([a + 10, b + 7, 3.4, 2.4]); });
+  S.nd = {};
+  cells.slice(0, n).forEach(([c, r], i) => {
+    const [a, b] = org(c, r), d = C.nb[i];
+    S.nd['n' + i] = { name: d.name, role: d.role, skin: d.skin, shirt: d.shirt, hat: d.hat, roof: ROOFS[i % ROOFS.length], hl: 2 + (i % 2), hx: a + 3, hy: b + 2 };
+  });
+  const g = (S.g = new Array(W * H).fill(0)), o = (S.o = new Array(W * H).fill(null));
+  const F = [[POND.x - 8, POND.y + 6, 5]], RKS = [[POND.x + 8, POND.y + 6, 4]];
+  for (let k = Math.round((W * H) / 380); k--;) F.push([rnd(W), rnd(H), 5 + rnd(4)]);
+  for (let k = Math.round((W * H) / 520); k--;) RKS.push([rnd(W), rnd(H), 3 + rnd(2)]);
+  const near = (L: number[][], x: number, y: number) => { let m = 0; for (const [a, b, r] of L) m = Math.max(m, 1 - Math.hypot(x - a, y - b) / r); return m; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = I(x, y);
+    if (ponds.some(([a, b, rx, ry]) => { const dx = (x - a) / rx, dy = (y - b) / ry; return dx * dx + dy * dy + (hash(x, y) - 0.5) * 0.3 < 1; })) { g[i] = 2; continue; }
+    const r = Math.random(), f = 0.045 + 0.45 * near(F, x, y), k = 0.012 + 0.3 * near(RKS, x, y);
+    if (r < f) o[i] = { k: 'tree', g: 3, hp: 3 };
+    else if (r < f + k) o[i] = { k: 'rock', hp: 3 };
+    else if (r > 0.975) o[i] = { k: 'bush', b: 1, t: 0 };
+  }
+  const homes: [string, number, number, number, number][] = [['p', HOME.x, HOME.y, 19, 13], ...Object.entries(S.nd).map(([id, d]) => [id, d.hx, d.hy, 10, 9] as [string, number, number, number, number])];
+  for (const [id, hx, hy, w, h] of homes) {
+    for (let y = hy - 1; y < hy - 1 + h; y++) for (let x = hx - 2; x < hx - 2 + w; x++) if (inb(x, y)) { o[I(x, y)] = null; if (g[I(x, y)] == 2) g[I(x, y)] = 0; }
+    for (let d = 0; d < 4; d++) o[I(hx + (d % 2), hy + (d >> 1))] = { k: 'h', own: id, m: d == 0 ? 1 : 0 };
+    let x = hx, y = hy + 2;
+    const sx = Math.sign(POND.x - x) || 1, sy = Math.sign(POND.y - y);
+    while (x != POND.x && g[I(x, y)] != 2) { g[I(x, y)] = 1; o[I(x, y)] = null; x += sx; }
+    if (sy) while (g[I(x, y)] != 2 && y != POND.y) { g[I(x, y)] = 1; o[I(x, y)] = null; y += sy; }
+  }
+  for (const [id, d] of Object.entries(S.nd)) {
+    const plots: number[] = [], rl = ROLES[d.role];
+    for (let y = d.hy + 4; y <= d.hy + 5; y++) for (let x = d.hx; x <= d.hx + 3; x++) {
+      const i = I(x, y);
+      g[i] = 3; plots.push(i);
+      o[i] = { k: 'crop', t: rl.crop, s: rnd(CROPS[rl.crop].days), w: 1, d: 0, own: id };
+    }
+    const stock: Record<string, number> = {};
+    for (const k in rl.sells) stock[k] = rl.sells[k][0];
+    S.npcs.push({ id, x: d.hx, y: d.hy + 2, dir: 1, f: 0, talk: false, gift: false, tr: false, stock, purse: 40, can: 6, in: true, req: null, help: -9, plots });
+  }
+}
+
+export function boot() {
+  W = S.W; H = S.H; HOME = S.hp; POND = S.pond; ND = {};
+  for (const id in S.nd) { const d = S.nd[id], r = ROLES[d.role]; ND[id] = Object.assign({}, r, d, { role: r.title, rk: d.role }); }
+  rt.DR = { path: [], t: 0, hold: 0, moving: false, bub: null };
+  S.caught = S.caught || {};
+  ensureStore();
+  P = S.p; rt.path = []; rt.Q = []; rt.job = null; rt.busy = 0; rt.act = null;
+  hooks.world();
+}
+
+export function save() { if (!rt.started) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* storage full or blocked */ } }
+export function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (s && s.g && s.g.length == s.W * s.H) { S = s; boot(); return true; }
+  } catch { /* corrupt save: start fresh */ }
+  return false;
+}
+
+function ensureStore() {
+  const sx = POND.x + 2, sy = POND.y - 6, o0 = S.o[I(sx, sy)];
+  if (o0 && o0.k == 'store') return;
+  for (let y = sy - 1; y <= sy + 2; y++) for (let x = sx - 2; x <= sx + 2; x++) {
+    if (!inb(x, y)) continue;
+    const i = I(x, y), o = S.o[i];
+    if (o && o.k != 'h') S.o[i] = null;
+    if (S.g[i] == 3) S.g[i] = 0;
+  }
+  for (let x = POND.x; x <= sx + 1; x++) if (S.g[I(x, sy + 2)] == 0) S.g[I(x, sy + 2)] = 1;
+  for (let d = 0; d < 4; d++) { const i = I(sx + (d % 2), sy + (d >> 1)); S.g[i] = 0; S.o[i] = { k: 'store', m: d == 0 ? 1 : 0 }; }
+}
+
+/* ---------- movement ---------- */
+export function bfs(sx: number, sy: number, goal: (x: number, y: number) => boolean): number[][] | null {
+  const prev = new Int32Array(W * H).fill(-1), q = [I(sx, sy)];
+  prev[q[0]] = q[0];
+  for (let qi = 0; qi < q.length; qi++) {
+    const c = q[qi], cx = c % W, cy = (c / W) | 0;
+    if (goal(cx, cy)) { const out: number[][] = []; let k = c; while (k != q[0]) { out.push([k % W, (k / W) | 0]); k = prev[k]; } return out.reverse(); }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!walk(nx, ny)) continue;
+      const ni = I(nx, ny);
+      if (prev[ni] != -1) continue;
+      prev[ni] = c; q.push(ni);
+    }
+  }
+  return null;
+}
+function moveAlong(e: { x: number; y: number; dir: number }, pa: number[][], sp: number, dt: number) {
+  const [tx, ty] = pa[0], dx = tx - e.x, dy = ty - e.y, d = Math.hypot(dx, dy), st = sp * dt;
+  if (Math.abs(dx) > 0.01) e.dir = dx > 0 ? 1 : -1;
+  if (d <= st) { e.x = tx; e.y = ty; pa.shift(); } else { e.x += (dx / d) * st; e.y += (dy / d) * st; }
+}
+
+/* ---------- player actions ---------- */
+function tire(n: number) { n *= D().en; if (P.en < n) { toast('Too tired. Sleep or nap in your shack.'); return false; } P.en -= n; return true; }
+function cropInfo(c: Obj) {
+  const left = CROPS[c.t].days - c.s, nm = IT[c.t].n;
+  if (season() == 3) return nm + ' — dormant until spring.';
+  return nm + ' — ' + left + ' more watered day' + (left == 1 ? '' : 's') + ' to go.' + (c.w ? '' : ' Needs water.') + (c.f ? ' Manured: bigger harvest.' : '');
+}
+type Action = { t: string; msg?: string; own?: string };
+export function actionAt(x: number, y: number): Action | null {
+  if (!inb(x, y)) return null;
+  const i = I(x, y), o = S.o[i], g = S.g[i];
+  if (o) {
+    if (o.k == 'h') return o.own == 'p' ? { t: 'home' } : { t: 'knock', own: o.own };
+    if (o.k == 'barrel' || o.k == 'well' || o.k == 'coop' || o.k == 'hive') return { t: o.k };
+    if (o.k == 'scare') return { t: 'info', msg: 'Your scarecrow, keeping watch over the field.' };
+    if (o.k == 'kennel') return { t: 'info', msg: (S.dog ? S.dog.name : 'The dog') + "'s kennel." };
+    if (o.k == 'store') return { t: 'store' };
+    if (o.k == 'tree') return o.g >= 3 ? { t: 'chop' } : { t: 'info', msg: 'A sapling. Give it a few days.' };
+    if (o.k == 'rock') return { t: 'mine' };
+    if (o.k == 'bush') return o.b ? { t: 'pick' } : { t: 'info', msg: 'No berries on this bush yet.' };
+    if (o.k == 'crop') {
+      if (o.own != 'p') return { t: 'info', msg: "That's " + ND[o.own].name + "'s " + IT[o.t].n.toLowerCase() + '. Best leave it.' };
+      if (o.s >= CROPS[o.t].days) return { t: 'harvest' };
+      if (!o.w && season() != 3) return S.can > 0 ? { t: 'water' } : { t: 'info', msg: 'Your bucket is empty. Fill it at the pond.' };
+      if (!o.f && cnt('manure') > 0) return { t: 'manure' };
+      return { t: 'info', msg: cropInfo(o) };
+    }
+  }
+  if (g == 2) return { t: 'fill' };
+  if (g == 3 && inLand(x, y)) {
+    if (season() == 3) return { t: 'info', msg: 'The ground is frozen. Plant again in spring.' };
+    if (cnt(S.seed) > 0) return { t: 'plant' };
+    const alt = SEEDS.find(s => cnt(s) > 0);
+    if (alt) { S.seed = alt; return { t: 'plant' }; }
+    return { t: 'info', msg: 'No seeds left. Harvest crops or buy some at the general store.' };
+  }
+  if (g == 0 && S.hoe) {
+    if (inLand(x, y)) return { t: 'till' };
+    return { t: 'info', msg: 'You can only till inside your own fence.' };
+  }
+  return null;
+}
+
+export const ui = { openHome: () => {}, openStore: () => {} };
+
+function doAct(j: Job, tx: number, ty: number) {
+  if (j.dog) { petDog(); return false; }
+  const a = actionAt(tx, ty);
+  if (!a) return false;
+  const i = I(tx, ty), o = S.o[i]!;
+  let again = false;
+  if (tx != Math.round(P.x)) P.dir = tx > P.x ? 1 : -1;
+  switch (a.t) {
+    case 'info': toast(a.msg!); return false;
+    case 'home': ui.openHome(); return false;
+    case 'store': ui.openStore(); return false;
+    case 'knock': toast(ND[a.own!].name + "'s place. Nobody's in."); return false;
+    case 'till': if (!tire(3)) return false; S.g[i] = 3; fl('⛏️', tx, ty); hooks.burst('dirt', tx, ty); break;
+    case 'plant': { add(S.seed, -1); const t = IT[S.seed].seed!; S.o[i] = { k: 'crop', t, s: 0, w: S.rain ? 1 : 0, d: 0, own: 'p' }; fl(IT[t].i, tx, ty); hooks.burst('dirt', tx, ty); break; }
+    case 'water': S.can--; o.w = 1; fl('💧', tx, ty); hooks.burst('splash', tx, ty); break;
+    case 'harvest': {
+      const y = CROPS[o.t].y + (o.f ? 2 : 0) + (S.home.scare ? 1 : 0), sd = 1 + (Math.random() < 0.35 ? 1 : 0);
+      add(o.t, y); add(o.t + '_seed', sd); S.o[i] = null;
+      fl('+' + y + ' ' + IT[o.t].i + ' +' + sd + '🌱', tx, ty); hooks.burst('sparkle', tx, ty); break;
+    }
+    case 'manure': add('manure', -1); o.f = 1; fl('💩 fed the soil', tx, ty); break;
+    case 'hive':
+      if (!(S.home.honey > 0)) { toast('The bees are still busy. Honey comes every other day.'); return false; }
+      add('honey', S.home.honey); fl('+' + S.home.honey + ' 🍯', tx, ty); S.home.honey = 0; break;
+    case 'chop': if (!tire(5)) return false; o.hp--; add('wood', 1); fl('+1 🪵', tx, ty); hooks.burst('chips', tx, ty); if (o.hp <= 0) S.o[i] = null; else again = true; break;
+    case 'mine': if (!tire(6)) return false; o.hp--; add('stone', 1); fl('+1 🪨', tx, ty); hooks.burst('rubble', tx, ty); if (o.hp <= 0) S.o[i] = null; else again = true; break;
+    case 'pick': { const n = 2 + rnd(2); add('berry', n); o.b = 0; o.t = 0; fl('+' + n + ' 🫐', tx, ty); break; }
+    case 'fill':
+    case 'well':
+      if (S.can >= S.canMax) { toast('Bucket already full.'); return false; }
+      S.can = S.canMax; fl('🪣 full', tx, ty); hooks.burst('splash', tx, ty); break;
+    case 'barrel': {
+      const n = Math.min(S.home.bw, S.canMax - S.can);
+      if (n <= 0) { toast(S.home.bw <= 0 ? 'The barrel is empty. It fills when it rains.' : 'Bucket already full.'); return false; }
+      S.home.bw -= n; S.can += n; fl('+' + n + ' 💧', tx, ty); break;
+    }
+    case 'coop':
+      if (S.home.eggs <= 0) { toast('No eggs yet. The hens lay each morning.'); return false; }
+      add('egg', S.home.eggs); fl('+' + S.home.eggs + ' 🥚', tx, ty); S.home.eggs = 0; break;
+  }
+  hooks.tile(i);
+  rt.busy = 0.28; rt.act = { x: tx, y: ty, t: 0.28 };
+  return again;
+}
+
+export function tapTile(tx: number, ty: number) {
+  const a = actionAt(tx, ty);
+  if (a && a.t == 'info') { toast(a.msg!); return; }
+  if (a) { if (rt.Q.length < 12 && !rt.Q.some(q => q.x == tx && q.y == ty)) rt.Q.push({ x: tx, y: ty, tries: 0 }); return; }
+  rt.Q = []; rt.job = null;
+  const px = Math.round(P.x), py = Math.round(P.y);
+  const pa = bfs(px, py, walk(tx, ty) ? (x, y) => x == tx && y == ty : (x, y) => Math.abs(x - tx) + Math.abs(y - ty) <= 1);
+  if (pa) rt.path = pa;
+}
+
+function petDog() {
+  const d = S.dog!;
+  fl('♥', d.x, d.y); rt.DR.bub = { t: '🐾', ttl: 1.4 }; rt.busy = 0.28;
+  if (!d.pet) { d.pet = 1; P.en = clamp(P.en + 6); toast(d.name + ' wags and leans into your hand. You feel brighter.'); }
+}
+function upDog(dt: number) {
+  const d = S.dog, DR = rt.DR;
+  if (!d) return;
+  DR.moving = false;
+  if (DR.bub && (DR.bub.ttl -= dt) <= 0) DR.bub = null;
+  if (DR.hold > 0) { DR.hold -= dt; return; }
+  const dist = Math.hypot(d.x - P.x, d.y - P.y);
+  if (dist > 14) { d.x = Math.round(P.x); d.y = Math.round(P.y); DR.path = []; return; }
+  DR.t -= dt;
+  if (dist > 1.8 && DR.t <= 0) {
+    DR.t = 0.4;
+    const px = Math.round(P.x), py = Math.round(P.y);
+    DR.path = bfs(Math.round(d.x), Math.round(d.y), (x, y) => Math.abs(x - px) + Math.abs(y - py) <= 1) || [];
+  }
+  if (DR.path.length && dist > 1.3) { moveAlong(d, DR.path, 5.4, dt); DR.moving = true; }
+}
+
+/** wx, wy are in the original 32-unit coordinates. */
+export function tapWorld(wx: number, wy: number) {
+  const T = 32;
+  if (S.dog && Math.abs(S.dog.x * T + 16 - wx) < 15 && Math.abs(S.dog.y * T + 16 - wy) < 15) { rt.Q = [{ dog: 1, tries: 0 }]; rt.job = null; rt.path = []; return; }
+  tapTile(Math.floor(wx / T), Math.floor(wy / T));
+}
+
+export function useFacing() {
+  const px = Math.round(P.x), py = Math.round(P.y);
+  tapTile(px + rt.face[0], py + rt.face[1]);
+}
+
+function upPlayer(dt: number) {
+  if (rt.act) { rt.act.t -= dt; if (rt.act.t <= 0) rt.act = null; }
+  if (rt.busy > 0) { rt.busy -= dt; return; }
+  if (rt.path.length) { moveAlong(P, rt.path, 4.6, dt); return; }
+  const px = Math.round(P.x), py = Math.round(P.y);
+  if (!rt.job && rt.Q.length) rt.job = rt.Q[0];
+  const job = rt.job;
+  if (job) {
+    let tx = job.x!, ty = job.y!;
+    if (job.dog) { if (!S.dog) { rt.Q.shift(); rt.job = null; return; } tx = Math.round(S.dog.x); ty = Math.round(S.dog.y); rt.DR.hold = 2.5; }
+    const done = () => { rt.Q.shift(); rt.job = null; };
+    if (Math.abs(px - tx) + Math.abs(py - ty) <= 1) { if (!doAct(job, tx, ty)) done(); }
+    else if (job.tries++ > 4) { toast("Can't reach that."); done(); }
+    else { const pa = bfs(px, py, (x, y) => Math.abs(x - tx) + Math.abs(y - ty) <= 1); if (pa) rt.path = pa; else { toast("Can't get there."); done(); } }
+    return;
+  }
+  const k = rt.keys;
+  let dx = 0, dy = 0;
+  if (k.ArrowLeft || k.a) dx = -1; else if (k.ArrowRight || k.d) dx = 1; else if (k.ArrowUp || k.w) dy = -1; else if (k.ArrowDown || k.s) dy = 1;
+  if (dx || dy) { rt.face = [dx, dy]; if (dx) P.dir = dx; if (walk(px + dx, py + dy)) rt.path = [[px + dx, py + dy]]; }
+}
+
+/* ---------- time ---------- */
+export function newDay(msgs: string[] = []) {
+  const prevWinter = season() == 3;
+  S.day++; S.min = 360;
+  const se = season();
+  S.rain = Math.random() < RAINP[se] + D().rain;
+  for (let i = 0; i < W * H; i++) {
+    const o = S.o[i];
+    if (!o) continue;
+    if (o.k == 'crop') {
+      // Neighbours tend their own plots. They come to life in stage 2; until then their crops simply grow.
+      const theirs = o.own != 'p';
+      if (!prevWinter) {
+        if (o.w || theirs) { o.s++; o.d = 0; if (theirs && o.s > CROPS[o.t].days) o.s = 0; }
+        else if (++o.d >= D().dry && o.s < CROPS[o.t].days) { S.o[i] = null; continue; }
+      }
+      o.w = ((S.rain || (S.home.irrig && o.own == 'p') || theirs) && se != 3) ? 1 : 0;
+    } else if (o.k == 'bush') { if (!o.b && se != 3 && ++o.t >= 2) o.b = 1; }
+    else if (o.k == 'tree' && o.g < 3) o.g++;
+  }
+  for (let k = 0; k < 3; k++) {
+    const x = rnd(W), y = rnd(H), i = I(x, y);
+    if (S.g[i] != 0 || S.o[i] || inHomeRect(x, y)) continue;
+    S.o[i] = k < 2 ? { k: 'tree', g: 0, hp: 3 } : Math.random() < 0.5 ? { k: 'rock', hp: 3 } : null;
+  }
+  const h = S.home;
+  if (S.rain && h.barrel && se != 3) h.bw = Math.min(20, h.bw + 10);
+  if (h.coop) h.eggs = Math.min(3, h.eggs + 1);
+  if (h.hive && se != 3 && S.day % 2 == 0) h.honey = Math.min(2, (h.honey || 0) + 1);
+  if (S.dog) {
+    const d = S.dog;
+    d.pet = 0; d.x = HOME.x + 1; d.y = HOME.y + 2; rt.DR.path = [];
+    if (Math.random() < (h.kennel ? 1 : 0.35)) {
+      const f = pick<[string, number]>([['berry', 2], ['potato_seed', 1], ['carrot_seed', 1], ['wheat_seed', 1], ['coins', 2], ['wood', 1], ['stone', 1]]);
+      add(f[0], f[1]); msgs.push(d.name + ' dug up ' + f[1] + ' ' + IT[f[0]].i + ' for you.');
+    }
+  }
+  if (P.food > 30 && P.drink > 30) P.hp = clamp(P.hp + 12);
+  rt.path = []; rt.Q = []; rt.job = null;
+  hooks.dayFade();
+  const wx = se == 3 ? (S.rain ? '❄️ Snow today.' : 'Cold and clear.') : (S.rain ? '🌧️ Rain today — crops are watered.' : '☀️ Dry today.');
+  toast('Day ' + S.day + ' · ' + SEAS[se] + '. ' + wx);
+  if ((S.day - 1) % 5 == 0) toast(['🌱 Spring has come. Time to plant.', '☀️ Summer. Little rain, so keep watering.', '🍂 Autumn. Store food and firewood for winter.', '❄️ Winter. Nothing grows, and nights are cold.'][se]);
+  msgs.forEach(toast);
+  hooks.world();
+  save();
+}
+
+export function sleep(passed: boolean) {
+  const h = S.home, msgs: string[] = [];
+  let rest = [55, 75, 90, 100][h.lvl - 1] + (h.bed ? 15 : 0);
+  if (passed) { rest *= 0.5; msgs.push('You nodded off where you stood. A poor night.'); }
+  if (S.rain && h.lvl == 1 && season() != 3) { rest -= 15; msgs.push('Rain dripped through the roof all night.'); }
+  if (season() == 3 && h.lvl < 4) {
+    const need = (h.lvl == 3 ? 1 : 2) - (h.blanket ? 1 : 0);
+    if (need <= 0) msgs.push('Snug under the wool blankets.');
+    else if (cnt('wood') >= need) { add('wood', -need); msgs.push('Burned ' + need + ' 🪵 to keep warm.'); }
+    else { P.hp -= [25, 18, 10][h.lvl - 1]; msgs.push('A freezing night with no firewood. ❄️'); }
+  }
+  P.en = clamp(Math.max(P.en, 0) + rest); P.food = clamp(P.food - 10); P.drink = clamp(P.drink - 12);
+  P.x = HOME.x; P.y = HOME.y + 2;
+  newDay(msgs);
+}
+
+function faint() {
+  S.faints++;
+  const lost = Math.floor(S.coins * D().lose), who = pick(Object.values(ND)).name;
+  S.coins -= lost;
+  P.hp = 50; P.food = 50; P.drink = 50; P.en = 60; P.x = HOME.x; P.y = HOME.y + 2;
+  newDay();
+  hooks.open('<h2>You collapsed…</h2><p>' + who + ' found you, carried you home and sat with you through the night with soup and water.</p>' +
+    (lost ? '<p class="sub">You dropped ' + lost + ' 🪙 somewhere along the way.</p>' : '') +
+    '<p class="sub">Keep an eye on 🍽️ and 💧.</p><div class="row"><button class="b" data-a="close">Back on your feet</button></div>');
+}
+
+export function update(dt: number) {
+  rt.now += dt;
+  S.min += (dt * 1080) / DAYLEN;
+  P.food = clamp(P.food - ((dt * 32) / DAYLEN) * D().dr * (S.home.cellar ? 0.85 : 1));
+  P.drink = clamp(P.drink - ((dt * 42) / DAYLEN) * D().dr);
+  if (P.food <= 0) P.hp -= dt * 0.4;
+  if (P.drink <= 0) P.hp -= dt * 0.4;
+  if (P.food < 25 && !rt.warnF) { rt.warnF = true; toast("You're getting hungry. Tap 🍽️ to eat."); } else if (P.food > 40) rt.warnF = false;
+  if (P.drink < 25 && !rt.warnD) { rt.warnD = true; toast("You're thirsty. Tap 🪣 to drink."); } else if (P.drink > 40) rt.warnD = false;
+  if (P.hp <= 0) { faint(); return; }
+  if (S.min >= 1440) { sleep(true); return; }
+  upPlayer(dt);
+  upDog(dt);
+}
+
+/* ---------- building & cooking ---------- */
+type Cost = Record<string, number>;
+export interface Project { g: string; id: string; i: string; n: string; d: string; c: Cost; ok: (h: State['home']) => boolean }
+export const PROJECTS: Project[] = [
+  { g: 'Home', id: 'l2', i: '🔨', n: 'Patch the shack', d: 'Stops the leaks. Better sleep.', c: { wood: 8 }, ok: h => h.lvl == 1 },
+  { g: 'Home', id: 'l3', i: '🪵', n: 'Log cabin & stove', d: 'Cook bread and stew. Warmer winters.', c: { wood: 18, stone: 8 }, ok: h => h.lvl == 2 },
+  { g: 'Home', id: 'l4', i: '🏡', n: 'Cosy cottage', d: 'A proper home. No firewood needed.', c: { wood: 35, stone: 20, coins: 40 }, ok: h => h.lvl == 3 },
+  { g: 'Home', id: 'cellar', i: '🧺', n: 'Root cellar', d: 'A well-stocked larder. Hunger bites slower.', c: { stone: 10, wood: 8 }, ok: h => !h.cellar },
+  { g: 'Water', id: 'barrel', i: '🛢️', n: 'Rain barrel', d: 'Collects rainwater by your door.', c: { wood: 6 }, ok: h => !h.barrel },
+  { g: 'Water', id: 'can', i: '🪣', n: 'Second bucket', d: 'Carry 20 water instead of 10.', c: { wood: 4, coins: 10 }, ok: () => S.canMax < 20 },
+  { g: 'Water', id: 'well', i: '⛲', n: 'Well', d: 'Unlimited water at home.', c: { stone: 12, wood: 4 }, ok: h => !h.well },
+  { g: 'Water', id: 'irrig', i: '🚿', n: 'Irrigation ditch', d: 'Waters every crop on your land each morning. Needs a well.', c: { stone: 15, wood: 10, coins: 30 }, ok: h => h.well && !h.irrig },
+  { g: 'Farm', id: 'land', i: '🌾', n: 'More land', d: 'A bigger plot to farm.', c: { coins: 30 }, ok: h => !h.land },
+  { g: 'Farm', id: 'scare', i: '👒', n: 'Scarecrow', d: 'Keeps the birds off. One extra from every harvest.', c: { wood: 3, wheat: 2 }, ok: h => !h.scare },
+  { g: 'Farm', id: 'hive', i: '🐝', n: 'Beehive', d: 'A jar of honey every other day, spring to autumn.', c: { wood: 8, coins: 12 }, ok: h => !h.hive },
+  { g: 'Animals', id: 'kennel', i: '🦴', n: 'Kennel', d: 'Your dog brings you something every morning.', c: { wood: 6 }, ok: h => !!S.dog && !h.kennel },
+  { g: 'Animals', id: 'coop', i: '🐔', n: 'Chicken coop', d: 'An egg every morning.', c: { wood: 10, wheat: 4, coins: 15 }, ok: h => !h.coop }
+  // Stage 3 adds the bed and blankets (need wool), paddocks, animals and the fishing rod.
+];
+export const afford = (c: Cost) => Object.entries(c).every(([k, v]) => cnt(k) >= v);
+const pay = (c: Cost) => Object.entries(c).forEach(([k, v]) => add(k, -v));
+
+/** Returns true if this build won the game. */
+export function build(id: string): boolean {
+  const p = PROJECTS.find(p => p.id == id)!, h = S.home;
+  if (!afford(p.c)) return false;
+  pay(p.c);
+  const put = (dx: number, dy: number, k: string) => { S.o[I(HOME.x + dx, HOME.y + dy)] = { k }; };
+  if (id == 'l2') h.lvl = 2; else if (id == 'l3') h.lvl = 3; else if (id == 'l4') h.lvl = 4;
+  else if (id == 'barrel') { h.barrel = 1; h.bw = S.rain ? 10 : 0; put(2, 1, 'barrel'); }
+  else if (id == 'well') { h.well = 1; put(4, 1, 'well'); }
+  else if (id == 'coop') { h.coop = 1; h.eggs = 0; put(6, 1, 'coop'); }
+  else if (id == 'can') S.canMax = 20;
+  else if (id == 'land') h.land = 1;
+  else if (id == 'cellar' || id == 'irrig') h[id] = 1;
+  else if (id == 'kennel') { h.kennel = 1; put(3, 0, 'kennel'); }
+  else if (id == 'scare') { h.scare = 1; put(5, 0, 'scare'); }
+  else if (id == 'hive') { h.hive = 1; h.honey = 0; put(-1, 1, 'hive'); }
+  hooks.world();
+  save();
+  if (id == 'l4' && !S.won) { S.won = true; return true; }
+  return false;
+}
+export function cook(id: string) {
+  const r = RECIPES.find(r => r.id == id)!;
+  if (!afford(r.c) || S.can < r.w) return false;
+  pay(r.c); S.can -= r.w; add(id, 1);
+  return true;
+}
+
+/* ---------- hint line ---------- */
+export function hintText() {
+  const l = land();
+  let soil = 0, empty = 0, dry = 0, ripe = 0;
+  for (let y = l.y0; y <= l.y1; y++) for (let x = l.x0; x <= l.x1; x++) {
+    const i = I(x, y), o = S.o[i];
+    if (S.g[i] == 3) { soil++; if (!o) empty++; }
+    if (o && o.k == 'crop') { if (o.s >= CROPS[o.t].days) ripe++; else if (!o.w) dry++; }
+  }
+  const seeds = SEEDS.some(s => cnt(s) > 0), se = season(), h = S.home;
+  if (P.food < 30) return 'You are hungry — tap 🍽️ Eat';
+  if (P.drink < 30) return S.can > 0 ? 'You are thirsty — tap 🪣 to drink' : 'Thirsty and out of water — fill up at the pond';
+  if (P.en < 12) return 'Worn out — tap your shack to rest';
+  if (S.min >= 1260) return 'It is late — tap your shack to sleep';
+  if (ripe) return 'Crops are ready — tap them to harvest';
+  if (se != 3) {
+    if (!soil && seeds) return 'Tap ⛏️ Till, then tap grass inside your fence';
+    if (empty && seeds) return 'Tap tilled soil to plant a seed';
+    if (dry) return S.can > 0 ? 'Tap dry crops to water them' : 'Bucket empty — follow the path to the pond and tap the water';
+  }
+  if (h.lvl == 1) return 'Next: 8 🪵 to patch the shack (tap trees, then your shack). You have ' + cnt('wood');
+  if (!h.barrel) return 'Next: build a rain barrel at your shack (6 🪵)';
+  if (h.lvl == 2) return 'Next: log cabin with a stove — 18 🪵 and 8 🪨';
+  if (h.lvl == 3) return 'Next: the cosy cottage — 35 🪵, 20 🪨, 40 🪙';
+  return se == 3 ? 'Keep warm. Spring is coming.' : 'A cosy life. Tend the farm and enjoy the seasons.';
+}
+
+export { SEAS };

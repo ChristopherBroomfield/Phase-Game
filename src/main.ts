@@ -1,24 +1,31 @@
 import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
-import { GameScene } from './scenes/GameScene';
-import { UIScene } from './scenes/UIScene';
+import { WorldScene } from './scenes/WorldScene';
+import { FxScene } from './scenes/FxScene';
+
+import { dpr } from './util';
+import * as G from './game';
+
+// The canvas renders at the device's real pixel density so the art stays sharp on phones and retina screens.
 
 const game = new Phaser.Game({
-  type: Phaser.WEBGL, // Phaser 4's new features (filters etc.) are WebGL-only
+  type: Phaser.WEBGL,
   parent: 'game',
-  backgroundColor: '#0b0d14',
-  pixelArt: true,
+  backgroundColor: '#2b3a2b',
+  antialias: true,
   scale: {
-    mode: Phaser.Scale.RESIZE,
-    width: window.innerWidth,
-    height: window.innerHeight
+    mode: Phaser.Scale.NONE,
+    width: Math.round(innerWidth * dpr()),
+    height: Math.round(innerHeight * dpr()),
+    zoom: 1 / dpr()
   },
-  physics: {
-    default: 'arcade',
-    arcade: { debug: false }
-  },
-  scene: [BootScene, GameScene, UIScene]
+  scene: [BootScene, WorldScene, FxScene]
 });
 
-// Handy for debugging in the browser console during `npm run dev` (e.g. game.scene.getScene('Game')).
-if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;
+addEventListener('resize', () => {
+  game.scale.resize(Math.round(innerWidth * dpr()), Math.round(innerHeight * dpr()));
+  game.scale.setZoom(1 / dpr());
+});
+
+// Handy for debugging in the browser console during `npm run dev`.
+if (import.meta.env.DEV) Object.assign(window, { game, G });
