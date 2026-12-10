@@ -19,6 +19,7 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 | 4 | Solar, wind and battery power; toilet and water filter; character creator | ✅ Done |
 | 5 | Railway to the city: station and conductor, train ride, farmers' market, jars, cookbook and finished goods | ✅ Done |
 | 6 | The lake: a big lake at the map's edge with a boat to row out and fish for sea varieties; crab and lobster pots to cast out and check two days later (sometimes empty); messages in bottles that wash up, each with an unreadable little note to throw back | 📝 Planned |
+| 7 | City coffee shop: buy a coffee and sit at a table outside the café; tap **Meet friends** and any neighbour with at least 2 hearts comes in from the farm to join you for a coffee | 📝 Planned |
 
 ## How to play
 
