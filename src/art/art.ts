@@ -16,6 +16,8 @@ export const ART_KEY = 'cosy-art';
 export const wantPack = () => { try { return localStorage.getItem(ART_KEY) != 'drawn'; } catch { return true; } };
 let PACK: CanvasImageSource | null = null;
 export const usingPack = () => !!PACK;
+/** True when the pack was wanted but its image failed to load, so the game fell back to drawn art. */
+export const packFailed = () => wantPack() && !PACK;
 export function setPack(img: CanvasImageSource | null) { PACK = img; }
 /** Extra Kenney Tiny sheets, by letter: t = Tiny Town, b = Tiny Battle, c = Tiny City. Refer to their tiles as 't94', 'b37'... */
 const SHEETS: Record<string, { img: CanvasImageSource; cols: number }> = {};

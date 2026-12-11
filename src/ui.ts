@@ -1,7 +1,7 @@
 // HTML interface layered over the Phaser canvas: HUD, tool bar, toasts, menus and start screens.
 // Ported from the original game, which was already built for touch screens.
 import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES, UTIL, SKIN, COL, HATC, COAT, NAMES, ROLES, RK, TICKET, TRAINS, MARKET_BUYS, MARKET_SELLS, COOKBOOK } from './data';
-import { charTexture, dogTexture, framePreview, CHAR_ORIGIN, usingPack, ART_KEY } from './art/art';
+import { charTexture, dogTexture, framePreview, CHAR_ORIGIN, usingPack, packFailed, ART_KEY } from './art/art';
 import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
   newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH,
@@ -237,7 +237,7 @@ function openBag() {
   if (S.rod) s += '<h3>Fish caught</h3><div class="grid">' + FISH.filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
   s += '<h3>Neighbours</h3>' + S.npcs.map(n => li('🧑‍🌾', ND[n.id].name + ' <small>' + ND[n.id].role + (n.req ? ' · has a request' : '') + '</small>', hearts(n.f, '13px'))).join('');
   if (S.home.book) s += '<div class="row">' + B('book', '📖 Cookbook', '', false, 'alt') + '</div>';
-  open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('cedit', '🎨 Characters', '', false, 'alt') + B('artsw', usingPack() ? '🖌️ Drawn art' : '🧩 Tiny Farm art', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
+  open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('cedit', '🎨 Characters', '', false, 'alt') + B('artsw', usingPack() ? '🖌️ Switch to drawn art' : '🧩 Switch to Tiny Farm art', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
 }
 acts.howto = () => {
   S.seenHelp = true;
@@ -303,7 +303,8 @@ function scr(html: string) { $('screen').innerHTML = html; $('screen').hidden = 
 function scrClose() { $('screen').hidden = true; uiState.screenOpen = false; uiState.stage = ''; hud(); }
 function showTitle() {
   uiState.stage = 'title';
-  scr('<div class="title" data-a="menu"><div class="logo">🌱</div><h1>Welcome to<b>Cosy Smallholding</b></h1><p class="blink">Press any key to continue</p><p class="sub2">or tap anywhere</p></div>');
+  scr('<div class="title" data-a="menu"><div class="logo">🌱</div><h1>Welcome to<b>Cosy Smallholding</b></h1><p class="blink">Press any key to continue</p><p class="sub2">or tap anywhere</p>' +
+    (packFailed() ? '<p class="sub2">⚠️ The Tiny Farm art didn\'t load, so this is the drawn style. Refresh the page to try again.</p>' : '') + '</div>');
 }
 acts.menu = () => {
   uiState.stage = 'menu';
