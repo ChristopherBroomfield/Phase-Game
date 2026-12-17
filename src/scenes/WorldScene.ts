@@ -25,7 +25,8 @@ interface NpcView { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Tex
 import { CROPS, TS } from '../data';
 import {
   groundIndex, usingShore, shoreCode, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, stationTex, trainTex, propTex, TexRef,
-  charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex, usingPack
+  charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex, usingPack,
+  ctileTex, cityBldTex, stallTex, chairTex, ctabTex, carTex
 } from '../art/art';
 import { initUI, uiState, hud, cityUI } from '../ui';
 import { dpr } from '../util';
@@ -45,6 +46,9 @@ export class WorldScene extends Phaser.Scene {
   private npcViews = new Map<string, NpcView>();
   private animalViews: AnimalView[] = [];
   private rideHorse!: Phaser.GameObjects.Image;
+  private guest?: NpcView & { id: string };
+  private cars: { img: Phaser.GameObjects.Image; v: number; row: number }[] = [];
+  private carT = 0;
   private fishG!: Phaser.GameObjects.Graphics;
   private fishBub!: Bubble;
   private fences!: Phaser.GameObjects.Graphics;
@@ -117,7 +121,7 @@ export class WorldScene extends Phaser.Scene {
 
   /* ---------- world building ---------- */
   rebuild() {
-    const size = W + 'x' + H;
+    const size = W + 'x' + H + (S.city ? 'c' : '');
     if (size != this.mapSize) {
       this.layer?.tilemap.destroy();
       const map = this.make.tilemap({ tileWidth: TS, tileHeight: TS, width: W, height: H });
@@ -135,7 +139,7 @@ export class WorldScene extends Phaser.Scene {
     this.se = season();
     this.water = [];
     for (let i = 0; i < W * H; i++) { if (S.g[i] == 2) this.water.push(i); this.syncGround(i); this.syncObj(i); }
-    this.drawFences();
+    if (S.city) this.fences.clear(); else this.drawFences();
     this.placeLights();
     this.player.setTexture(charTexture(S.look.skin, S.look.shirt, S.look.hat), 'idle');
     if (S.dog) this.dog.setTexture(dogTexture(S.dog.coat, S.dog.patch, S.dog.ears), 'i0');
@@ -175,6 +179,7 @@ export class WorldScene extends Phaser.Scene {
 
   private groundName(x: number, y: number) {
     const i = I(x, y), g = S.g[i], h = hash(x, y), se = this.se;
+    if (g >= 100) return 'ct-' + g;
     if (g == 0) {
       let c = h < 0.5 ? 0 : 1, d = 0;
       if (h > 0.62) d = (h * 97) % 1 > 0.5 ? 1 : 2;
@@ -213,6 +218,13 @@ export class WorldScene extends Phaser.Scene {
       case 'store': return o.m ? storeTex() : null;
       case 'station': return o.m ? stationTex() : null;
       case 'cond': return { key: charTexture('#d9a577', '#2f3f6b', '#2b2f45'), ox: 16, oy: 28, fx: CHAR_ORIGIN[0], fy: CHAR_ORIGIN[1], frame: 'idle' };
+      case 'vendor': return { key: charTexture('#c68a5e', '#5c8a3c', '#d9a441'), ox: 16, oy: 28, fx: CHAR_ORIGIN[0], fy: CHAR_ORIGIN[1], frame: 'idle' };
+      case 'barista': return { key: charTexture('#f0c7a0', '#2b2f45', '#5a3127'), ox: 16, oy: 28, fx: CHAR_ORIGIN[0], fy: CHAR_ORIGIN[1], frame: 'idle' };
+      case 'bld': return o.m ? cityBldTex(o.v, o.w) : null;
+      case 'stall': return o.m ? stallTex() : null;
+      case 'ctile': return ctileTex(o.n);
+      case 'chair': return chairTex();
+      case 'ctab': return ctabTex(o.c || 0);
       case 'barrel': return propTex('barrel', S.home.bw <= 0 ? 0 : Math.min(4, Math.ceil(S.home.bw / 5)));
       case 'coop': return propTex('coop', Math.min(3, S.home.eggs || 0));
       case 'hive': return propTex('hive', S.home.honey > 0 ? 1 : 0);
@@ -233,7 +245,7 @@ export class WorldScene extends Phaser.Scene {
     if (cur) this.killImg(cur);
     const x = i % W, y = (i / W) | 0;
     const img = this.add.image((x * 32 + ref.ox) * U, (y * 32 + ref.oy) * U, ref.key, ref.frame).setOrigin(ref.fx, ref.fy).setDepth((y + 1) * TS - 1);
-    if (o!.k == 'cond') img.setFlipX(true);
+    if (o!.k == 'cond' || (o!.k == 'chair' && o!.f < 0)) img.setFlipX(true);
     this.objs.set(i, img);
     // A little life: trees sway, ripe crops bob, bees buzz
     if (o!.k == 'tree' && o!.g >= 3 && this.se != 3) {
@@ -280,6 +292,16 @@ export class WorldScene extends Phaser.Scene {
     this.glows.forEach(g => g.destroy());
     this.smoke.forEach(e => e.destroy());
     this.glows = []; this.smoke = [];
+    const glow = (x: number, y: number, sc: number) => this.glows.push(this.add.image(x * U, y * U, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(BIG + 1).setScale(sc).setAlpha(0));
+    if (S.city) {
+      // street lamps, shop windows and the café
+      S.o.forEach((o, i) => {
+        const x = (i % W) * 32, y = ((i / W) | 0) * 32;
+        if (o && o.k == 'ctile' && o.n[0] == 'c86') glow(x + 16, y - 18, 1.3);
+        if (o && o.k == 'bld' && o.m) for (let k = 0; k < o.w; k += 2) glow(x + k * 32 + 16, y + 80, 0.9);
+      });
+      return;
+    }
     const houses: [number, number, number, boolean][] = [[HOME.x, HOME.y, S.home.lvl, S.home.lvl >= 2]];
     for (const d of Object.values(ND)) houses.push([d.hx, d.hy, d.hl, true]);
     for (const [hx, hy, lvl, win] of houses) {
@@ -356,12 +378,10 @@ export class WorldScene extends Phaser.Scene {
       })
     });
   }
-  /** Swap the farm for the city screen and back. Farm time stands still while you are away. */
+  /** Arriving in or leaving the city (the map itself is swapped by the game). */
   private toCity(on: boolean) {
-    const sm = this.game.scene;
     cityUI(on);
-    if (on) { sm.sleep('Fx'); sm.run('City'); sm.sleep('World'); }
-    else { sm.sleep('City'); sm.wake('Fx'); sm.wake('World'); this.cameras.main.resetFX(); }
+    if (on) { this.aboard = false; this.cameras.main.resetFX(); this.cameras.main.fadeIn(600); }
   }
 
   /* ---------- input ---------- */
@@ -374,7 +394,7 @@ export class WorldScene extends Phaser.Scene {
     tapWorld(p.worldX / U, p.worldY / U);
   }
   private onKey(e: KeyboardEvent, down: boolean) {
-    if (uiState.screenOpen || uiState.modalOpen || uiState.cine || S?.city) return;
+    if (uiState.screenOpen || uiState.modalOpen || uiState.cine) return;
     const k = e.key.length == 1 ? e.key.toLowerCase() : e.key;
     rt.keys[k] = down;
     if (down && (e.key == ' ' || e.key == 'e' || e.key == 'Enter')) { e.preventDefault(); useFacing(); }
@@ -393,6 +413,7 @@ export class WorldScene extends Phaser.Scene {
     const spin = [0.25, 2.6, 6.5][S.wind || 0];
     for (const r of this.rotors.values()) r.rotation += spin * dt;
     this.drawActors();
+    this.drawTraffic(uiState.modalOpen || uiState.screenOpen ? 0 : dt);
     this.drawMarks();
     this.drawLight();
     const cam = this.cameras.main;
@@ -413,10 +434,10 @@ export class WorldScene extends Phaser.Scene {
     const ox = a ? (a.x - P.x) * k : 0, oy = a ? (a.y - P.y) * k : 0;
     const moving = rt.path.length > 0;
     const fr = moving ? 'w' + (Math.floor(((now * 14) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'idle';
-    const riding = S.ride != null, pd = (Math.round(P.y) + 1) * TS - 0.5;
+    const riding = S.ride != null, pd = (Math.round(P.y) + 1) * TS - 0.5, seat = rt.sit ? -5 : 0;
     const rideBob = riding && moving ? -Math.abs(Math.sin(now * 12)) * 1.6 : 0;
     this.player.setFrame(riding ? 'idle' : fr).setFlipX(P.dir < 0)
-      .setPosition((P.x * 32 + 16 + ox) * U, (P.y * 32 + 28 + oy + (riding ? (usingPack() ? -17 : -13) + rideBob : 0)) * U)
+      .setPosition((P.x * 32 + 16 + ox + (rt.sit ? -P.dir * 2 : 0)) * U, (P.y * 32 + 28 + oy + seat + (riding ? (usingPack() ? -17 : -13) + rideBob : 0)) * U)
       .setDepth(pd).setVisible(!this.aboard);
     this.rideHorse.setVisible(riding);
     if (riding) {
@@ -432,10 +453,11 @@ export class WorldScene extends Phaser.Scene {
       this.dogBub.show(!!DR.bub, (d.x * 32 + 16) * U, (d.y * 32 + 4) * U, DR.bub?.t);
     }
     const se = this.se;
+    this.drawGuest(now);
     S.animals.forEach((a, i) => {
       const v = this.animalViews[i];
       if (!v) return;
-      const vis = S.ride !== i;
+      const vis = S.ride !== i && !S.city;
       v.img.setVisible(vis);
       if (!vis) { v.bub.show(false); return; }
       const key = this.animalTex(a);
@@ -449,7 +471,7 @@ export class WorldScene extends Phaser.Scene {
     for (const n of S.npcs) {
       const v = this.npcViews.get(n.id);
       if (!v) continue;
-      const vis = !n.in, r = rt.R[n.id];
+      const vis = !n.in && !S.city, r = rt.R[n.id];
       v.img.setVisible(vis); v.label.setVisible(vis);
       if (!vis) { v.bub.show(false); continue; }
       const f = r.moving ? 'w' + (Math.floor(((now * 14) / (Math.PI * 2)) * WALK_FRAMES + n.x * 3) % WALK_FRAMES) : 'idle';
@@ -460,6 +482,44 @@ export class WorldScene extends Phaser.Scene {
       else if (n.req) v.bub.show(true, x, (n.y * 32 - 17 + Math.sin(now * 4) * 2) * U, '❗');
       else v.bub.show(false);
     }
+  }
+
+  /** A friend from the farm who came into town for a coffee. */
+  private drawGuest(now: number) {
+    const gu = S.city ? rt.guest : null;
+    if (this.guest && (!gu || gu.id != this.guest.id)) { this.guest.img.destroy(); this.guest.label.destroy(); this.guest.bub.destroy(); this.guest = undefined; }
+    if (!gu || gu.st == 'travel') { if (this.guest) { this.guest.img.setVisible(false); this.guest.label.setVisible(false); this.guest.bub.show(false); } return; }
+    if (!this.guest) {
+      const d = ND[gu.id];
+      this.guest = {
+        id: gu.id,
+        img: this.add.image(0, 0, charTexture(d.skin, d.shirt, d.hat), 'idle').setOrigin(CHAR_ORIGIN[0], CHAR_ORIGIN[1]),
+        label: this.add.text(0, 0, d.name, {
+          fontFamily: 'ui-rounded,system-ui,sans-serif', fontStyle: '700', fontSize: '18px', color: '#ffffff', stroke: '#281c10', strokeThickness: 5
+        }).setOrigin(0.5, 1).setDepth(BIG + 2).setResolution(2),
+        bub: new Bubble(this)
+      };
+    }
+    const v = this.guest, seated = gu.st == 'sit', x = (gu.x * 32 + 16 + (seated ? -gu.dir * 2 : 0)) * U;
+    const f = gu.moving ? 'w' + (Math.floor(((now * 14) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'idle';
+    v.img.setVisible(true).setFrame(f).setFlipX(gu.dir < 0).setPosition(x, (gu.y * 32 + 28 + (seated ? -5 : 0)) * U).setDepth((Math.round(gu.y) + 1) * TS - 0.5);
+    v.label.setVisible(true).setPosition(x, (gu.y * 32 - 6 + (seated ? -5 : 0)) * U);
+    v.bub.show(!!gu.bub, x, (gu.y * 32 - 17) * U, gu.bub?.t);
+  }
+  /** Cars and vans along the city road: left on the top lane, right on the bottom one. */
+  private drawTraffic(dt: number) {
+    if (!S.city) { this.cars.forEach(c => c.img.destroy()); this.cars = []; return; }
+    if ((this.carT -= dt) <= 0) {
+      this.carT = 3 + Math.random() * 5;
+      const row = Math.random() < 0.5 ? 7 : 8, v = Math.random() < 0.3 ? 1 : 0, dir = row == 7 ? -1 : 1;
+      const img = this.add.image((dir < 0 ? W * 32 + 40 : -40) * U, ((row + 1) * 32 - 2) * U, carTex(v).key).setOrigin(0.5, 1).setFlipX(dir > 0).setDepth((row + 1) * TS - 0.8);
+      this.cars.push({ img, v: dir * (70 + Math.random() * 40), row });
+    }
+    this.cars = this.cars.filter(c => {
+      c.img.x += c.v * dt * U;
+      if (c.img.x < -60 * U || c.img.x > (W * 32 + 60) * U) { c.img.destroy(); return false; }
+      return true;
+    });
   }
 
   /** Rod, line, float and ripples while fishing. */
@@ -507,7 +567,7 @@ export class WorldScene extends Phaser.Scene {
     const flick = 0.92 + Math.sin(rt.now * 7) * 0.04 + Math.sin(rt.now * 13) * 0.03;
     for (const gl of this.glows) gl.setAlpha(glow * flick);
     this.lamp.setAlpha(glow * 0.55).setPosition(this.player.x, this.player.y - 14 * U);
-    const ff = this.se == 1 && a > 0.2 && !S.rain;
+    const ff = this.se == 1 && a > 0.2 && !S.rain && !S.city;
     if (ff && !this.fireflies.emitting) this.fireflies.start(); else if (!ff && this.fireflies.emitting) this.fireflies.stop();
   }
 }

@@ -1,11 +1,12 @@
 // HTML interface layered over the Phaser canvas: HUD, tool bar, toasts, menus and start screens.
 // Ported from the original game, which was already built for touch screens.
-import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES, UTIL, SKIN, COL, HATC, COAT, NAMES, ROLES, RK, TICKET, TRAINS, MARKET_BUYS, MARKET_SELLS, COOKBOOK } from './data';
+import { IT, SEAS, HOUSES, GOODS, SEEDS, RECIPES, UTIL, SKIN, COL, HATC, COAT, NAMES, ROLES, RK, TICKET, TRAINS, MARKET_BUYS, MARKET_SELLS, COOKBOOK, COFFEE, LAST_TRAIN } from './data';
 import { charTexture, dogTexture, framePreview, CHAR_ORIGIN, usingPack, packFailed, ART_KEY } from './art/art';
 import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
   newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH,
-  powerMsg, buyUtil, applyLooks, Config, trainsRunning, buyTicket, board, goHome, mktPrice, mktSell, mktBuy
+  powerMsg, buyUtil, applyLooks, Config, trainsRunning, buyTicket, board, goHome, mktPrice, mktSell, mktBuy,
+  orderCoffee, callFriend, stand
 } from './game';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -103,7 +104,7 @@ function openStation(line?: string) {
     ? 'Trains to the city every hour until ' + hh(TRAINS[1]) + '. A return is 🪙' + TICKET + ', and the ride takes an hour each way.'
     : 'That was the last train, I\'m afraid. First one out is at ' + hh(TRAINS[0]) + '.')) + '”</p>';
   s += li('🎫', 'Return ticket to the city', 'you have ' + tk, B('ticket', 'Buy 🪙' + TICKET, '', S.coins < TICKET));
-  s += '<p class="sub">The farmers\' market pays well for bread, cheese, jars of honey and the like. It sells empty jars and a cookbook too. Time on the farm stands still while you are away.</p>';
+  s += '<p class="sub">The farmers\' market pays well for bread, cheese, jars of honey and the like. It sells empty jars and a cookbook too. There is a café, and the last train home leaves the city at ' + hh(LAST_TRAIN) + '.</p>';
   s += '<div class="row">' + B('board', '🚂 Board the train', '', !tk || !run) + B('close', 'Leave', '', false, 'alt') + '</div>';
   open(s);
 }
@@ -141,8 +142,41 @@ export function cityUI(on: boolean) {
   document.body.classList.toggle('city', on);
   ($('citybar') as HTMLElement).hidden = !on;
   hud();
-  if (on) toast('Welcome to the city! The farmers\' market is on the green.');
+  if (on) toast('Welcome to the city! The market is on the green, the café across the road.');
 }
+
+/* ---------- the café ---------- */
+function openCafe() {
+  let s = '<h2>☕ Café<small>Barista</small></h2><p class="say">“' + (rt.sit ? 'Coming right up.' : 'Grab a table on the terrace and I\'ll bring it out. Bring a friend if you like.') + '”</p>';
+  s += li('☕', 'Coffee', 'quenches thirst, and the first two of the day perk you up', B('cbuy', 'Drink one here 🪙' + COFFEE, '', S.coins < COFFEE));
+  s += '<p class="sub">Sit at a table and you can ring a friend from the farm on your phone to come and join you.</p><div class="row">' + B('close', 'Back to the street', '', false, 'alt') + '</div>';
+  open(s);
+}
+acts.cbuy = () => {
+  if (S.coins < COFFEE) return;
+  S.coins -= COFFEE; P.drink = clamp(P.drink + 20); P.en = clamp(P.en + 8);
+  close(); hooks.float('☕', P.x, P.y); toast('A quick coffee at the counter. Lovely.');
+};
+/** A little head-and-shoulders picture of a neighbour, as an image URL. */
+function portrait(skin: string, shirt: string, hat: string) {
+  const f = framePreview(charTexture(skin, shirt, hat), 'idle'), c = document.createElement('canvas');
+  c.width = 36; c.height = 36;
+  const g = c.getContext('2d')!, side = f.h * 0.6;
+  g.imageSmoothingEnabled = !usingPack();
+  g.drawImage(f.img, f.x + (f.w - side) / 2, f.y + f.h * 0.12, side, side, 0, 0, 36, 36);
+  return c.toDataURL();
+}
+function openPhone() {
+  let s = '<h2>📱 Phone</h2><p class="sub">Ring a friend from the farm to come into town for a coffee. Coffee together once a day makes friends.</p>';
+  for (const n of S.npcs) {
+    const d = ND[n.id], met = S.met && S.met[n.id] == S.day;
+    s += li('<img class="face" alt="" src="' + portrait(d.skin, d.shirt, d.hat) + '">', d.name + ' <small>' + d.role + '</small>', hearts(n.f, '14px') + (met ? ' · had coffee today' : ''),
+      B('ring', '📞 Call', n.id, !!rt.guest));
+  }
+  if (rt.guest) s += '<p class="sub">You are meeting ' + ND[rt.guest.id].name + '. Stand up to say goodbye.</p>';
+  open(s + '<div class="row">' + B('close', 'Put it away', '', false, 'alt') + '</div>');
+}
+acts.ring = id => { const r = callFriend(id); close(); toast('📱 ' + r); };
 
 /* ---------- neighbours ---------- */
 const hearts = (f: number, size = '') => { const h = Math.floor(f / 2); return '<span class="hearts"' + (size ? ' style="font-size:' + size + '"' : '') + '>' + '♥'.repeat(h) + '♡'.repeat(5 - h) + '</span>'; };
@@ -295,6 +329,8 @@ export function hud() {
   $('t-hoe').classList.toggle('on', S.hoe);
   ($('t-fish') as HTMLButtonElement).hidden = !S.rod; $('t-fish').classList.toggle('on', S.fish);
   $('hint').textContent = hintText();
+  for (const id of ['c-coffee', 'c-phone', 'c-stand']) ($(id) as HTMLButtonElement).hidden = !rt.sit;
+  ($('c-eat') as HTMLButtonElement).hidden = !!rt.sit;
 }
 
 /* ---------- start screens ---------- */
@@ -411,8 +447,13 @@ export function initUI() {
   ui.openHome = openHome;
   ui.openStore = openStore;
   ui.openStation = () => openStation();
-  $('c-market').onclick = () => openMarket();
-  $('c-home').onclick = () => askTrainHome();
+  ui.openMarket = openMarket;
+  ui.openCafe = openCafe;
+  ui.askTrainHome = askTrainHome;
+  $('c-coffee').onclick = () => { if (orderCoffee()) hud(); };
+  $('c-phone').onclick = () => openPhone();
+  $('c-stand').onclick = () => { stand(); hud(); };
+  $('c-eat').onclick = () => openEat();
   $('c-bag').onclick = () => openBag();
   ui.openTalk = n => openTalk(n);
   wireBar();

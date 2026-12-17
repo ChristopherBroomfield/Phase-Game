@@ -82,5 +82,6 @@ input,select{user-select:text;-webkit-user-select:text}
 .nbc{display:grid;grid-template-columns:repeat(2,32px);gap:5px}
 .dot{width:32px;height:32px;border-radius:50%;border:2px solid var(--line);font-size:14px;padding:0;background:var(--paper2)}
 
-/* the city screen swaps the farm tool bar and hint for its own buttons */
-body.city #bar,body.city #hint{display:none!important}
+/* in the city the farm tools give way to the city's own buttons */
+body.city #bar{display:none!important}
+.li .ic .face{width:30px;height:30px;border-radius:50%;background:#cfe7b8;border:2px solid var(--line);display:block;margin:auto}

@@ -76,6 +76,8 @@ export const TRAINS = [7, 19]; // first and last train, hours
 export const MARKET_BUYS = ['bread', 'stew', 'cheese', 'fishpie', 'honeyjar', 'jam', 'pickle', 'pie', 'cake', 'pasty'];
 export const MARKET_SELLS: [string, number][] = [['jar', 3]];
 export const COOKBOOK = 35;
+/** The city café: a cup of coffee, and the hour the last train home leaves. */
+export const COFFEE = 4, LAST_TRAIN = 22;
 
 /** Power and sanitation sold at the general store. */
 export const UTIL = [

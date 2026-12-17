@@ -23,8 +23,6 @@ export function setPack(img: CanvasImageSource | null) { PACK = img; }
 const SHEETS: Record<string, { img: CanvasImageSource; cols: number }> = {};
 export function setSheet(id: string, img: CanvasImageSource | null, cols: number) { if (img) SHEETS[id] = { img, cols }; else delete SHEETS[id]; }
 const hasSheet = (id: string) => !!PACK && !!SHEETS[id];
-/** Sheets used in both art styles (the railway and the city), if they loaded. */
-export const sheetImg = (id: string) => SHEETS[id]?.img as HTMLImageElement | undefined;
 type TileRef = number | string;
 function src(i: TileRef): [CanvasImageSource, number, number] {
   if (typeof i == 'number') return [PACK!, (i % 12) * 16, Math.floor(i / 12) * 16];
@@ -83,11 +81,6 @@ const PX_ENGINE = ["............................", ".....ooooo.......ooooooooo..
 const PX_CARRIAGE = ["..........................", "oooooooooooooooooooooooooo", "GGGGGGGGGGGGGGGGGGGGGGGGGG", "gggggggggggggggggggggggggg", "oMMMMMMMMMMMMMMMMMMMMMMMMo", "oMMMMMMMMMMMMMMMMMMMMMMMMo", "oCCJJJJCCJJJJCCJJJJCCJJCCo", "oCCJJJJCCJJJJCCJJJJCCJJCCo", "oCCJJJJCCJJJJCCJJJJCCJJCCo", "oCCCCCCCCCCCCCCCCCCCCCCCCo", "oMMMMMMMMMMMMMMMMMMMMMMMMo", "oMMMMMMMMMMMMMMMMMMMMMMMMo", "oAAAAAAAAAAAAAAAAAAAAAAAAo", "oMMMMMMMMMMMMMMMMMMMMMMMMo", ".oooooooooooooooooooooooo.", "....xxx............xxx....", "....xgx............xgx....", "....xxx............xxx....", "..........................", ".........................."];
 const PX_STALL = ["................................", "oooooooooooooooooooooooooooooooo", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "AAAASSSSAAAASSSSAAAASSSSAAAASSSS", "oAAooSSooAAooSSooAAooSSooAAooSSo", ".ooDooo..oo..oo..oo..oo..oooDoo.", ".oDDo......................oDDo.", ".oDDo......................oDDo.", ".oDDo......................oDDo.", ".oDDooooooooooooooooooooooooDDo.", ".oDDOOOooPPPooTTTooJSJooAAAoDDo.", ".oDDOOOooPPPooTTTooJJJooAAAoDDo.", ".oDDOOOooPPPooTTTooJJJooAAAoDDo.", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", "oDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDo", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", "oWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWo", ".oDDooooooooooooooooooooooooDDo.", ".oDDo......................oDDo.", "..oo........................oo..", "................................", "................................", "................................", "................................"];
 Object.assign(PIX, PIX2);
-/** Draws a pixel grid onto any canvas at 1 canvas pixel per grid pixel (used by the city scene). */
-export function drawGridPx(c: CanvasRenderingContext2D, g: string[], x: number, y: number) {
-  g.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const ch = r[i]; if (ch != '.') { c.fillStyle = PIX[ch]; c.fillRect(x + i, y + j, 1, 1); } } });
-}
-export const STALL = PX_STALL;
 /** Draws a pixel grid with its top-left at (x, y) in art units. */
 function pgrid(g: string[], x: number, y: number) {
   g.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const ch = r[i]; if (ch != '.') { ctx.fillStyle = PIX[ch]; ctx.fillRect(x + i * 2, y + j * 2, 2, 2); } } });
@@ -244,7 +237,7 @@ export function buildGroundTileset() {
   for (let se = 0; se < 4; se++) tiles.push([`rail-${se}`, () => railTile(se)]);
 
   // spare slots at the end are filled on demand with shoreline tiles (only the shapes the pond needs)
-  const rows = Math.ceil((tiles.length + (usingShore() ? SPARE : 0)) / COLS);
+  const rows = Math.ceil((tiles.length + SPARE) / COLS); // spare slots: shoreline and city tiles, made on demand
   const t = scene.textures.createCanvas('ground', COLS * CELL, rows * CELL)!;
   groundTex = t; nextSlot = tiles.length; lastSlot = rows * COLS;
   tiles.forEach(([name, fn], i) => paintSlot(name, fn, i));
@@ -270,6 +263,14 @@ export function groundIndex(name: string) {
   if (name.startsWith('shore-') && nextSlot < lastSlot) {
     const [, se, code] = name.split('-');
     paintSlot(name, () => shoreTile(+se, code), nextSlot++);
+    groundTex!.refresh();
+    return groundIdx[name];
+  }
+  // 'ct-<code>': a city ground tile, 100 + a Tiny City tile or 300 + a Tiny Town tile
+  if (name.startsWith('ct-') && nextSlot < lastSlot) {
+    const n = +name.slice(3), ref = n >= 300 ? 't' + (n - 300) : 'c' + (n - 100);
+    if (!SHEETS[ref[0]]) return 0;
+    paintSlot(name, () => pt(ref, 0, 0), nextSlot++);
     groundTex!.refresh();
     return groundIdx[name];
   }
@@ -575,6 +576,99 @@ export function propTex(k: string, n = 0) {
     });
   }
   return null;
+}
+
+
+/* ---------- the city (Tiny City and Tiny Town tiles in both art styles, plus a few hand-made pieces) ---------- */
+/** A stack of city tiles, bottom one on the object's tile, e.g. a lamp post ['c85', 'c97'] or a tree ['c68', 'c80']. */
+export function ctileTex(n: string[]) {
+  const h = n.length * 32;
+  return crisp(objTex('ct-' + n.join('-'), 0, 32 - h, 32, 32, 16, 32, (px, py) => {
+    n.forEach((r, k) => { if (SHEETS[r[0]]) pt(r, px, py + 32 - h + k * 32); });
+  }));
+}
+const BROOF = [0, 1, 2, 24, 25, 26], GROOF = [6, 7, 8, 30, 31, 32];
+const RED = [36, 40, 37, 41, 48, 49, 52, 53, 50, 51], BROWN = [42, 46, 43, 47, 54, 55, 58, 59, 56, 57];
+/** A city building, 4 tiles tall and w wide, drawn from its top-left tile: two rows of roof, windows, then doors. */
+export function cityBldTex(v: string, w: number) {
+  return crisp(objTex('bld-' + v + '-' + w, 0, 0, w * 32, 128, 0, 0, (px, py) => {
+    if (!SHEETS.c) { ctx.fillStyle = '#8b9bb4'; ctx.fillRect(px, py, w * 32, 128); return; }
+    const grey = v == 'grey' || v == 'station' || v == 'flats', roof = grey ? GROOF : BROOF;
+    const f = v == 'red' || v == 'cafe' ? RED : BROWN, wide = w >= 4, door = wide ? Math.floor((w - 2) / 2) : Math.floor(w / 2);
+    for (let i = 0; i < w; i++) {
+      const c = i == 0 ? 0 : i == w - 1 ? 2 : 1;
+      pt('c' + roof[c], px + i * 32, py); pt('c' + roof[3 + c], px + i * 32, py + 32);
+      pt('c' + (i == 0 ? f[0] : i == w - 1 ? f[3] : i % 2 ? f[1] : f[2]), px + i * 32, py + 64);
+      let d = i == 0 ? f[4] : i == w - 1 ? f[7] : f[5];
+      if (wide) { if (i == door) d = f[8]; else if (i == door + 1) d = f[9]; } else if (i == door) d = f[6];
+      pt('c' + d, px + i * 32, py + 96);
+    }
+    const sign = (txt: string, cx: number, y: number, bg: string) => {
+      ctx.font = '700 9px ui-rounded,system-ui,sans-serif';
+      const tw = Math.ceil(ctx.measureText(txt).width) + 12;
+      ctx.fillStyle = KP.out; ctx.fillRect(cx - tw / 2 - 2, y - 2, tw + 4, 16); ctx.fillStyle = bg; ctx.fillRect(cx - tw / 2, y, tw, 12);
+      label(txt, cx, y + 10, 9, '#ffe08a');
+    };
+    if (v == 'station') sign('STATION', px + w * 16, py + 50, '#2f3f6b');
+    if (v == 'cafe') {
+      // a striped awning over the shopfront, and a sign above it
+      const aw = (w - 2) * 32 + 8, ax = px + 28;
+      ctx.fillStyle = KP.out; ctx.fillRect(ax - 2, py + 92, aw + 4, 14);
+      for (let k = 0; k * 8 < aw; k++) { ctx.fillStyle = k % 2 ? '#f2e3c2' : '#3f6b4a'; ctx.fillRect(ax + k * 8, py + 94, Math.min(8, aw - k * 8), 8); }
+      for (let k = 0; k * 8 < aw; k++) { ctx.fillStyle = k % 2 ? '#f2e3c2' : '#3f6b4a'; ctx.beginPath(); ctx.arc(ax + k * 8 + 4, py + 102, 4, 0, Math.PI); ctx.fill(); }
+      sign('☕ CAFÉ', px + w * 16, py + 48, '#5a3127');
+    }
+  }));
+}
+/** Market stall, 2 tiles wide, drawn from its top-left tile. */
+export function stallTex() {
+  return crisp(objTex('stall', 0, -8, 64, 64, 0, 0, (px, py) => { shadow(px + 32, py + 58, 30, 4, 0.2); pgrid(PX_STALL, px, py - 4); }));
+}
+/** A café chair, side on, facing right (flip it to face left). */
+export function chairTex() {
+  return crisp(objTex('chair', 0, 0, 32, 32, 16, 32, (px, py) => {
+    shadow(px + 16, py + 30, 9, 2.5, 0.18);
+    ctx.fillStyle = KP.out;
+    ctx.fillRect(px + 6, py + 2, 6, 28); ctx.fillRect(px + 6, py + 14, 22, 6); ctx.fillRect(px + 22, py + 14, 6, 16);
+    ctx.fillStyle = '#5a3127'; ctx.fillRect(px + 8, py + 4, 2, 24); ctx.fillRect(px + 24, py + 18, 2, 10);
+    ctx.fillStyle = KP.dirtM; ctx.fillRect(px + 8, py + 16, 18, 2);
+  }));
+}
+/** A café table under a green parasol, with c cups of coffee on it. */
+export function ctabTex(c: number) {
+  return crisp(objTex('ctab-' + c, -14, -46, 46, 32, 16, 32, (px, py) => {
+    shadow(px + 16, py + 30, 12, 3, 0.2);
+    // pole and pedestal
+    ctx.fillStyle = KP.out; ctx.fillRect(px + 14, py - 24, 4, 46); ctx.fillRect(px + 8, py + 26, 16, 4);
+    ctx.fillStyle = '#c0cbdc'; ctx.fillRect(px + 15, py - 22, 2, 44);
+    // table top
+    ctx.fillStyle = KP.out; ctx.fillRect(px + 2, py + 10, 28, 8);
+    ctx.fillStyle = '#f2e3c2'; ctx.fillRect(px + 4, py + 12, 24, 2); ctx.fillStyle = '#d9c49a'; ctx.fillRect(px + 4, py + 14, 24, 2);
+    for (let k = 0; k < c; k++) {
+      const x = px + (c == 1 ? 13 : 6 + k * 14);
+      ctx.fillStyle = KP.out; ctx.fillRect(x - 1, py + 3, 8, 8);
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(x, py + 4, 6, 6); ctx.fillStyle = '#6b3a1f'; ctx.fillRect(x + 1, py + 4, 4, 2);
+      ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fillRect(x + 1, py - 1, 1, 3); ctx.fillRect(x + 4, py - 3, 1, 3);
+    }
+    // the parasol: a striped dome
+    for (let r = 0; r < 7; r++) {
+      const hw = Math.min(28, 8 + r * 4), y = py - 40 + r * 2;
+      ctx.fillStyle = KP.out; ctx.fillRect(px + 16 - hw - 2, y, hw * 2 + 4, 4);
+    }
+    for (let r = 0; r < 6; r++) {
+      const hw = Math.min(26, 6 + r * 4), y = py - 38 + r * 2;
+      for (let x = -hw; x < hw; x += 2) { ctx.fillStyle = Math.floor((x + 32) / 8) % 2 ? '#f2e3c2' : '#3f6b4a'; ctx.fillRect(px + 16 + x, y, 2, 2); }
+    }
+    ctx.fillStyle = KP.out; ctx.fillRect(px + 14, py - 44, 4, 4);
+  }));
+}
+/** City traffic, 2 tiles wide: car or van, facing left. */
+export function carTex(van: number) {
+  return crisp(objTex('car-' + van, 0, -32, 64, 32, 32, 32, (px, py) => {
+    if (!SHEETS.c) return;
+    const b = 110 + van * 2;
+    pt('c' + b, px, py - 32); pt('c' + (b + 1), px + 32, py - 32); pt('c' + (b + 12), px, py); pt('c' + (b + 13), px + 32, py);
+  }));
 }
 
 /* ---------- characters ---------- */

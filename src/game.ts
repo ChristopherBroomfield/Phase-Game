@@ -2,7 +2,7 @@
 // Rendering lives in scenes/WorldScene.ts and menus in ui.ts; this file only talks to them through `hooks`.
 import {
   IT, CROPS, SEEDS, DIFF, RAINP, SEAS, CW, CH, ROLES, RK, NAMES, SKIN, COL, HATC, COAT, ROOFS, SAVE_KEY, DAYLEN, RECIPES, UTIL,
-  TICKET, TRAINS, COOKBOOK, MARKET_SELLS
+  TICKET, TRAINS, COOKBOOK, MARKET_SELLS, COFFEE, LAST_TRAIN
 } from './data';
 
 /* ---------- types ---------- */
@@ -24,6 +24,8 @@ export interface State {
   seenHelp: boolean; dog: Dog | null; caught: Record<string, number>; wind?: number; pw?: { on: boolean; sol: number; wnd: number } | null;
   /** Railway: station position (top-left of the building), return half held, in the city now, market sales today. */
   st?: { x: number; y: number }; ret?: number; city?: boolean; mkt?: { d: number; s: Record<string, number> };
+  /** Coffees drunk today, and the day each neighbour last had a coffee with you. */
+  cof?: { d: number; n: number }; met?: Record<string, number>;
 }
 export interface Config {
   diff: number; n: number; p: Look; dog: { name: string; coat: string; patch: string; ears: number };
@@ -49,6 +51,8 @@ export let P!: Player;
 export let W = 54, H = 40;
 export let HOME = { x: 10, y: 24 }, POND = { x: 26, y: 17 };
 export let ND: Record<string, NeighbourDef & Record<string, any>> = {};
+/** While in the city, the farm's map waits here and S.g / S.o / W / H hold the city's. */
+let farm: null | { g: number[]; o: (Obj | null)[]; W: number; H: number } = null;
 
 type Job = { x?: number; y?: number; dog?: number; n?: string; an?: number; tries: number };
 export interface Animal { k: string; x: number; y: number; dir: number; fed: number; wool: number; milk: number; manure?: number }
@@ -62,8 +66,12 @@ export const rt = {
   R: {} as Record<string, NpcRt>,
   AR: [] as { wait: number; tx: number; ty: number; moving: boolean }[],
   fishing: null as null | { x: number; y: number; ph: number; t: number; k?: string },
-  warnF: false, warnD: false
+  warnF: false, warnD: false,
+  /** City only: the chair you are sitting on, and a friend from the farm on their way or at your table. */
+  sit: null as null | { x: number; y: number; tab: number; other: number[] },
+  guest: null as null | Guest
 };
+export interface Guest { id: string; x: number; y: number; dir: number; path: number[][]; st: 'travel' | 'walk' | 'sit' | 'leave'; t: number; bub: null | { t: string; ttl: number }; chair: number[]; moving: boolean }
 
 /* ---------- helpers ---------- */
 export const I = (x: number, y: number) => y * W + x;
@@ -193,12 +201,19 @@ export function boot() {
   ensureStore();
   ensureStation();
   // a save made in the city wakes up back on the platform
-  if (S.city || S.ret) { S.city = false; S.ret = 0; S.p.x = S.st!.x; S.p.y = H - 3; }
+  if (S.city || S.ret) { S.city = false; S.ret = 0; S.p.x = S.st!.x; S.p.y = H - 3; if (S.dog) { S.dog.x = S.st!.x + 1; S.dog.y = H - 3; } }
+  farm = null; rt.sit = null; rt.guest = null;
   P = S.p; rt.path = []; rt.Q = []; rt.job = null; rt.busy = 0; rt.act = null;
   hooks.world();
+  hooks.city(false);
 }
 
-export function save() { if (!rt.started) return; try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch { /* storage full or blocked */ } }
+export function save() {
+  if (!rt.started) return;
+  // in the city the live map is the city's: save the farm's instead
+  const s = S.city && farm ? Object.assign({}, S, { g: farm.g, o: farm.o }) : S;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* storage full or blocked */ }
+}
 export function load() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
@@ -270,12 +285,14 @@ export function board() {
   rt.Q = []; rt.job = null; rt.path = []; rt.fishing = null;
   P.x = S.st!.x; P.y = H - 3; P.dir = -1;
   if (S.dog) { S.dog.x = S.st!.x + 1; S.dog.y = H - 3; }
-  hooks.train('out', () => { S.min += 60; S.city = true; hooks.city(true); save(); });
+  hooks.train('out', () => { S.min += 60; S.city = true; enterCity(); hooks.city(true); save(); });
   return true;
 }
 /** The return half: back to the village platform, an hour later. */
 export function goHome() {
   if (!S.city) return;
+  rt.sit = null; rt.guest = null;
+  leaveCity();
   S.city = false; S.ret = 0; S.min += 60;
   P.x = S.st!.x; P.y = H - 3; P.dir = 1;
   if (S.dog) { S.dog.x = S.st!.x + 1; S.dog.y = H - 4; }
@@ -299,6 +316,174 @@ export function mktBuy(k: string, n = 1) {
   save();
   return true;
 }
+
+
+/* ---------- the city: a small walkable map swapped in for the farm's ---------- */
+/** Ground codes in the city: 100 + a Tiny City tile, 300 + a Tiny Town tile. All walkable. */
+const CT = (n: number) => 100 + n, TT = (n: number) => 300 + n;
+/** Where you step off the train, under the station door. */
+export const CITY_ARR = [2, 4];
+/** Buildings along the top: x, width, look. */
+const BLDS: [number, number, string][] = [[0, 4, 'station'], [4, 3, 'grey'], [7, 4, 'red'], [11, 3, 'brown'], [14, 5, 'cafe'], [19, 3, 'flats']];
+const SHOPS: Record<string, string> = {
+  grey: 'Offices. Nobody in there wants to buy a turnip.',
+  red: 'A bakery. It smells good, but your bread is better.',
+  brown: 'A bookshop, shut on market day.',
+  flats: 'Flats above a launderette. Somebody is practising the trumpet.'
+};
+function genCity() {
+  // rows: 0-3 buildings, 4-6 pavement, 7-8 road, 9 pavement, 10-14 the green, 15 pavement, 16-17 river (footbridge at 10-11), 18-23 park
+  const W = 22, H = 24, g: number[] = new Array(W * H).fill(CT(88)), o: (Obj | null)[] = new Array(W * H).fill(null);
+  const at = (x: number, y: number) => y * W + x;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const h = hash(x + 400, y + 400), i = at(x, y);
+    if (y == 7 || y == 8) { const cross = x == 2 || x == 3 || x == 15 || x == 16; g[i] = CT(y == 7 ? (cross ? 64 : 63) : cross ? 76 : 75); }
+    else if ((y >= 10 && y <= 14) || y >= 18) g[i] = TT(h < 0.1 ? 2 : h < 0.3 ? 1 : 0);
+    else if ((y == 16 || y == 17) && x != 10 && x != 11) g[i] = 2;
+    else if (h < 0.14) g[i] = CT(100);
+  }
+  for (const [x0, w, v] of BLDS) for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < w; dx++) o[at(x0 + dx, dy)] = { k: 'bld', v, w, m: dx == 0 && dy == 0 ? 1 : 0 };
+  const put = (x: number, y: number, ob: Obj) => { o[at(x, y)] = ob; };
+  // street furniture: lamps by the kerb, a bin, a postbox, a hydrant and planters
+  for (const x of [6, 12, 21]) put(x, 6, { k: 'ctile', n: ['c86', 'c98'] });
+  put(9, 4, { k: 'ctile', n: ['c102'] }); put(12, 4, { k: 'ctile', n: ['c96'] }); put(18, 9, { k: 'ctile', n: ['c109'] });
+  put(19, 9, { k: 'ctile', n: ['c81'] }); put(20, 9, { k: 'ctile', n: ['c82'] }); put(21, 9, { k: 'ctile', n: ['c83'] });
+  // the café terrace: two tables, a chair either side, and the barista by the door
+  for (const tx of [14, 18]) { put(tx - 1, 5, { k: 'chair', f: 1 }); put(tx, 5, { k: 'ctab', c: 0 }); put(tx + 1, 5, { k: 'chair', f: -1 }); }
+  put(17, 4, { k: 'barista' });
+  // the farmers' market on the green: three stalls, the vendor behind the middle one, and a few shoppers
+  for (const sx of [2, 5, 8]) for (let d = 0; d < 4; d++) put(sx + (d % 2), 11 + (d >> 1), { k: 'stall', m: d == 0 ? 1 : 0 });
+  put(6, 10, { k: 'vendor' });
+  put(1, 12, { k: 'ctile', n: ['c121'] }); put(10, 13, { k: 'ctile', n: ['c108'] });
+  // a little park on the right
+  for (const [x, y] of [[13, 11], [20, 11], [17, 13], [21, 14]]) put(x, y, { k: 'ctile', n: ['c68', 'c80'], tree: 1 });
+  for (let k = 0; k < 3; k++) put(14 + k, 14, { k: 'ctile', n: ['c' + (93 + k)] });
+  // across the footbridge: a quiet park by the river
+  for (const [x, y] of [[2, 19], [6, 21], [15, 19], [19, 21], [1, 23], [13, 23], [21, 19], [8, 23]]) put(x, y, { k: 'ctile', n: ['c68', 'c80'], tree: 1 });
+  for (const x0 of [4, 16]) for (let k = 0; k < 3; k++) put(x0 + k, 19, { k: 'ctile', n: ['c' + (93 + k)] });
+  for (let k = 0; k < 3; k++) put(9 + k, 21, { k: 'ctile', n: ['c' + (81 + k)] });
+  return { g, o, W, H };
+}
+export function enterCity() {
+  farm = { g: S.g, o: S.o, W, H };
+  const c = genCity();
+  S.g = c.g; S.o = c.o; W = c.W; H = c.H;
+  P.x = CITY_ARR[0]; P.y = CITY_ARR[1]; P.dir = 1;
+  if (S.dog) { S.dog.x = P.x + 1; S.dog.y = P.y; }
+  S.hoe = false; S.fish = false; rt.fishing = null;
+  rt.path = []; rt.Q = []; rt.job = null; rt.sit = null; rt.guest = null; rt.DR.path = [];
+  hooks.world();
+}
+function leaveCity() {
+  if (!farm) return;
+  S.g = farm.g; S.o = farm.o; W = farm.W; H = farm.H; farm = null;
+  rt.path = []; rt.Q = []; rt.job = null; rt.sit = null; rt.guest = null; rt.DR.path = [];
+  hooks.world();
+}
+/** Out of the city with no train ride (you fainted). */
+function quitCity() { leaveCity(); S.city = false; S.ret = 0; hooks.city(false); }
+
+function cityAct(x: number, y: number): Action | null {
+  const o = S.o[I(x, y)];
+  if (!o) return null;
+  switch (o.k) {
+    case 'bld': return o.v == 'station' ? { t: 'cityhome' } : o.v == 'cafe' ? { t: 'cafe' } : { t: 'info', msg: SHOPS[o.v] };
+    case 'stall': case 'vendor': return { t: 'market' };
+    case 'barista': return { t: 'cafe' };
+    case 'chair': return rt.guest && rt.guest.chair[0] == x && rt.guest.chair[1] == y ? { t: 'info', msg: 'Saved for ' + ND[rt.guest.id].name + '.' } : { t: 'sit' };
+    case 'ctab': return { t: 'info', msg: 'Tap a chair to sit down.' };
+    case 'ctile': return o.tree ? { t: 'info', msg: 'A plane tree. It could do with a good mulch.' } : null;
+  }
+  return null;
+}
+
+/* sitting at the café, coffee, and ringing a friend from the farm */
+function sit(x: number, y: number) {
+  const o = S.o[I(x, y)]!;
+  rt.path = []; rt.Q = []; rt.job = null;
+  P.x = x; P.y = y; P.dir = o.f;
+  rt.sit = { x, y, tab: I(x + o.f, y), other: [x + 2 * o.f, y] };
+  toast('You take a seat. Order a ☕ coffee, or 📱 ring a friend from the farm.');
+}
+export function stand() {
+  if (!rt.sit) return;
+  const t = S.o[rt.sit.tab];
+  if (t && t.c) { t.c = 0; hooks.tile(rt.sit.tab); }
+  rt.sit = null;
+  const gu = rt.guest;
+  if (!gu) return;
+  const nm = ND[gu.id].name;
+  if (gu.st == 'travel') { rt.guest = null; toast('You text ' + nm + ': change of plan, another time.'); return; }
+  gu.st = 'leave'; gu.bub = { t: '👋', ttl: 1.6 };
+  gu.path = bfs(Math.round(gu.x), Math.round(gu.y), (x, y) => x == CITY_ARR[0] && y == CITY_ARR[1]) || [];
+}
+const coffeeToday = () => { if (!S.cof || S.cof.d != S.day) S.cof = { d: S.day, n: 0 }; return S.cof; };
+/** One cup, or two when your friend is at the table. Returns false if you can't. */
+export function orderCoffee() {
+  if (!rt.sit) return false;
+  const gu = rt.guest && rt.guest.st == 'sit' ? rt.guest : null, cups = gu ? 2 : 1, cost = COFFEE * cups;
+  if (S.coins < cost) { toast('You need 🪙' + cost + ' for ' + (cups == 2 ? 'two coffees.' : 'a coffee.')); return false; }
+  S.coins -= cost;
+  const c = coffeeToday(); c.n++;
+  P.drink = clamp(P.drink + 20);
+  if (c.n <= 2) P.en = clamp(P.en + 15);
+  const t = S.o[rt.sit.tab]; if (t) { t.c = cups; hooks.tile(rt.sit.tab); }
+  fl(c.n <= 2 ? '☕ +⚡' : '☕');
+  if (c.n == 3) toast('Any more coffee and you will be buzzing all the way home.');
+  if (gu) {
+    const n = npc(gu.id), d = ND[gu.id];
+    S.met = S.met || {};
+    const first = S.met[gu.id] != S.day;
+    if (first) { S.met[gu.id] = S.day; n.f = clamp(n.f + 1, 0, 10); }
+    gu.bub = { t: '☕', ttl: 2 };
+    toast(d.name + ': “' + coffeeLine(gu.id) + '”' + (first ? ' ♥' : ''));
+  }
+  save();
+  return true;
+}
+function coffeeLine(id: string) {
+  const rk = ND[id].rk, L = ['Lovely to get off the farm for an hour.', 'City folk walk so fast. Where are they all going?', 'My treat next time.', 'We should make this a regular thing.'];
+  const R: Record<string, string> = {
+    baker: 'Their pastries are fine, but not a patch on fresh farm bread.', gardener: 'Not a weed in sight. Odd, isn\'t it?',
+    shepherd: 'No sheep here at all. I keep counting pigeons instead.', fisher: 'Good coffee, but give me a flask by the pond any day.',
+    woodcutter: 'All these buildings and not one log fire among them.', mason: 'Look at the stonework on that station. They don\'t build like that any more.'
+  };
+  if (R[rk]) L.push(R[rk], R[rk]);
+  return pick(L);
+}
+/** Ring a neighbour. Returns what they say. */
+export function callFriend(id: string) {
+  const d = ND[id], n = npc(id);
+  if (!rt.sit) return 'Sit down at a table first.';
+  if (rt.guest) return 'You are already meeting ' + ND[rt.guest.id].name + '.';
+  if (n.in || S.min >= TRAINS[1] * 60) return 'No answer. ' + d.name + ' must have turned in for the night.';
+  rt.guest = { id, x: 0, y: 0, dir: 1, path: [], st: 'travel', t: 4 + Math.random() * 3, bub: null, chair: rt.sit.other, moving: false };
+  return d.name + ': “' + pick(['Coffee in town? I\'ll be on the next train!', 'Go on then. Save me a seat.', 'Ooh, I could do with a sit down. On my way.']) + '”';
+}
+function upGuest(dt: number) {
+  const gu = rt.guest;
+  if (!gu) return;
+  gu.moving = false;
+  if (gu.bub && (gu.bub.ttl -= dt) <= 0) gu.bub = null;
+  const [cx, cy] = gu.chair;
+  if (gu.st == 'travel') {
+    if ((gu.t -= dt) > 0) return;
+    gu.x = CITY_ARR[0]; gu.y = CITY_ARR[1]; gu.st = 'walk'; gu.bub = { t: '👋', ttl: 1.6 };
+    gu.path = bfs(gu.x, gu.y, (x, y) => x == cx && Math.abs(y - cy) == 1) || [];
+    gu.path.push([cx, cy]);
+    toast(ND[gu.id].name + ' steps off the train.');
+    return;
+  }
+  if (gu.path.length) { moveAlong(gu, gu.path, 2.8, dt); gu.moving = true; return; }
+  if (gu.st == 'walk') {
+    gu.st = 'sit'; gu.dir = S.o[I(cx, cy)]?.f || 1; gu.t = 4;
+    toast(ND[gu.id].name + ' joins you. Order ☕ for two.');
+  } else if (gu.st == 'sit') {
+    if ((gu.t -= dt) <= 0) { gu.t = 5 + Math.random() * 4; if (!gu.bub) gu.bub = { t: pick(['💬', '😊', '☕']), ttl: 1.8 }; }
+  } else if (gu.st == 'leave') rt.guest = null;
+}
+/** Tap your friend at the table for a word. */
+function chat(gu: Guest) { if (gu.st == 'sit') { gu.bub = { t: '💬', ttl: 1.8 }; toast(ND[gu.id].name + ': “' + coffeeLine(gu.id) + '”'); } }
 
 /* ---------- movement ---------- */
 export function bfs(sx: number, sy: number, goal: (x: number, y: number) => boolean): number[][] | null {
@@ -333,6 +518,7 @@ function cropInfo(c: Obj) {
 type Action = { t: string; msg?: string; own?: string };
 export function actionAt(x: number, y: number): Action | null {
   if (!inb(x, y)) return null;
+  if (S.city) return cityAct(x, y);
   const i = I(x, y), o = S.o[i], g = S.g[i];
   if (o) {
     if (o.k == 'h') return o.own == 'p' ? { t: 'home' } : { t: 'knock', own: o.own };
@@ -370,7 +556,7 @@ export function actionAt(x: number, y: number): Action | null {
   return null;
 }
 
-export const ui = { openHome: () => {}, openStore: () => {}, openStation: () => {}, openTalk: (_n: Npc) => {} };
+export const ui = { openHome: () => {}, openStore: () => {}, openStation: () => {}, openTalk: (_n: Npc) => {}, openMarket: () => {}, openCafe: () => {}, askTrainHome: () => {} };
 
 function doAct(j: Job, tx: number, ty: number) {
   if (j.dog) { petDog(); return false; }
@@ -386,6 +572,10 @@ function doAct(j: Job, tx: number, ty: number) {
     case 'home': ui.openHome(); return false;
     case 'store': ui.openStore(); return false;
     case 'station': ui.openStation(); return false;
+    case 'market': ui.openMarket(); return false;
+    case 'cafe': ui.openCafe(); return false;
+    case 'cityhome': ui.askTrainHome(); return false;
+    case 'sit': sit(tx, ty); return false;
     case 'knock': toast(npc(a.own!).in ? ND[a.own!].name + ' is asleep.' : ND[a.own!].name + "'s place. Nobody's in."); return false;
     case 'till': if (!tire(3)) return false; S.g[i] = 3; fl('⛏️', tx, ty); hooks.burst('dirt', tx, ty); break;
     case 'plant': { add(S.seed, -1); const t = IT[S.seed].seed!; S.o[i] = { k: 'crop', t, s: 0, w: S.rain ? 1 : 0, d: 0, own: 'p' }; fl(IT[t].i, tx, ty); hooks.burst('dirt', tx, ty); break; }
@@ -460,13 +650,16 @@ function upDog(dt: number) {
 export function tapWorld(wx: number, wy: number) {
   const T = 32;
   if (rt.fishing) { fishTap(); return; }
+  const gu = rt.guest;
+  if (gu && gu.st != 'travel' && Math.abs(gu.x * T + 16 - wx) < 18 && Math.abs(gu.y * T + 8 - wy) < 24) { chat(gu); return; }
+  if (rt.sit) stand();
   if (S.ride != null && Math.abs(P.x * T + 16 - wx) < 17 && Math.abs(P.y * T + 4 - wy) < 26) { dismount(); return; }
   if (S.dog && Math.abs(S.dog.x * T + 16 - wx) < 15 && Math.abs(S.dog.y * T + 16 - wy) < 15) { rt.Q = [{ dog: 1, tries: 0 }]; rt.job = null; rt.path = []; return; }
-  for (const n of S.npcs) {
+  for (const n of S.city ? [] : S.npcs) {
     if (n.in) continue;
     if (Math.abs(n.x * T + 16 - wx) < 20 && Math.abs(n.y * T + 8 - wy) < 26) { rt.Q = [{ n: n.id, tries: 0 }]; rt.job = null; rt.path = []; rt.R[n.id].wait = 3; return; }
   }
-  for (let i = 0; i < S.animals.length; i++) {
+  for (let i = 0; i < (S.city ? 0 : S.animals.length); i++) {
     const a = S.animals[i];
     if (S.ride === i) continue;
     if (Math.abs(a.x * T + 16 - wx) < 18 && Math.abs(a.y * T + 14 - wy) < 18) { rt.Q = [{ an: i, tries: 0 }]; rt.job = null; rt.path = []; return; }
@@ -477,7 +670,7 @@ export function tapWorld(wx: number, wy: number) {
 export function useFacing() {
   if (rt.fishing) { fishTap(); return; }
   const px = Math.round(P.x), py = Math.round(P.y);
-  const n = S.npcs.find(n => !n.in && Math.hypot(n.x - px, n.y - py) < 1.6);
+  const n = S.city ? null : S.npcs.find(n => !n.in && Math.hypot(n.x - px, n.y - py) < 1.6);
   if (n) { rt.Q = [{ n: n.id, tries: 0 }]; rt.job = null; return; }
   tapTile(px + rt.face[0], py + rt.face[1]);
 }
@@ -504,6 +697,7 @@ function upPlayer(dt: number) {
   const k = rt.keys;
   let dx = 0, dy = 0;
   if (k.ArrowLeft || k.a) dx = -1; else if (k.ArrowRight || k.d) dx = 1; else if (k.ArrowUp || k.w) dy = -1; else if (k.ArrowDown || k.s) dy = 1;
+  if ((dx || dy) && rt.sit) stand();
   if (dx || dy) { rt.face = [dx, dy]; if (dx) P.dir = dx; if (walk(px + dx, py + dy)) rt.path = [[px + dx, py + dy]]; }
 }
 
@@ -609,7 +803,12 @@ export function update(dt: number) {
   if (P.drink <= 0) P.hp -= dt * 0.4;
   if (P.food < 25 && !rt.warnF) { rt.warnF = true; toast("You're getting hungry. Tap 🍽️ to eat."); } else if (P.food > 40) rt.warnF = false;
   if (P.drink < 25 && !rt.warnD) { rt.warnD = true; toast("You're thirsty. Tap 🪣 to drink."); } else if (P.drink > 40) rt.warnD = false;
-  if (P.hp <= 0) { faint(); return; }
+  if (P.hp <= 0) { if (S.city) quitCity(); faint(); return; }
+  if (S.city) {
+    if (S.min >= LAST_TRAIN * 60) { toast('The last train home is leaving. You hurry to the platform.'); goHome(); return; }
+    upPlayer(dt); upGuest(dt); upDog(dt);
+    return;
+  }
   if (S.min >= 1440) { sleep(true); return; }
   upPlayer(dt);
   for (const n of S.npcs) upNpc(n, dt);
@@ -693,6 +892,13 @@ export function hintText() {
   if (P.food < 30) return 'You are hungry — tap 🍽️ Eat';
   if (P.drink < 30) return S.can > 0 ? 'You are thirsty — tap 🪣 to drink' : 'Thirsty and out of water — fill up at the pond';
   if (rt.fishing) return rt.fishing.ph ? 'A bite! Tap now!' : 'Waiting for a bite… tap when you see ❗';
+  if (S.city) {
+    const gu = rt.guest;
+    if (gu) return gu.st == 'travel' ? ND[gu.id].name + ' is on the way…' : gu.st == 'sit' ? 'Order ☕ for two, or tap ' + ND[gu.id].name + ' for a chat' : gu.st == 'leave' ? ND[gu.id].name + ' heads back to the station' : ND[gu.id].name + ' is on the way to your table';
+    if (rt.sit) return 'Order a ☕ coffee, or 📱 ring a friend from the farm';
+    if (S.min >= (LAST_TRAIN - 1) * 60) return 'The last train home leaves at ' + LAST_TRAIN + ':00 — tap the station';
+    return 'Market stalls on the green · café on the right · station on the left';
+  }
   if (P.en < 12) return 'Worn out — tap your shack to rest';
   if (S.min >= 1260) return 'It is late — tap your shack to sleep';
   if (ripe) return 'Crops are ready — tap them to harvest';
