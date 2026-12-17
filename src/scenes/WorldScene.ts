@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import {
-  S, P, W, H, HOME, ND, rt, hooks, I, hash, land, season, update as tick, tapWorld, useFacing, Obj, PENS, Animal
+  S, P, W, H, HOME, ND, rt, hooks, I, hash, land, season, update as tick, tapWorld, useFacing, Obj, PENS, Animal, inLake
 } from '../game';
 
 /** An emoji in a little paper speech bubble. */
@@ -22,11 +22,11 @@ class Bubble {
 }
 interface AnimalView { img: Phaser.GameObjects.Image; bub: Bubble }
 interface NpcView { img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text; bub: Bubble }
-import { CROPS, TS } from '../data';
+import { CROPS, TS, POT_DAYS } from '../data';
 import {
   groundIndex, usingShore, shoreCode, WATER_FRAMES, treeTex, rockTex, bushTex, cropTex, houseTex, storeTex, stationTex, trainTex, propTex, TexRef,
   charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex, usingPack,
-  ctileTex, cityBldTex, stallTex, chairTex, ctabTex, carTex
+  ctileTex, cityBldTex, stallTex, chairTex, ctabTex, carTex, boatTex, potTex, bottleTex
 } from '../art/art';
 import { initUI, uiState, hud, cityUI } from '../ui';
 import { dpr } from '../util';
@@ -46,6 +46,7 @@ export class WorldScene extends Phaser.Scene {
   private npcViews = new Map<string, NpcView>();
   private animalViews: AnimalView[] = [];
   private rideHorse!: Phaser.GameObjects.Image;
+  private rowBoat!: Phaser.GameObjects.Image;
   private guest?: NpcView & { id: string };
   private cars: { img: Phaser.GameObjects.Image; v: number; row: number }[] = [];
   private carT = 0;
@@ -75,6 +76,8 @@ export class WorldScene extends Phaser.Scene {
     this.player = this.add.image(0, 0, '__DEFAULT').setOrigin(CHAR_ORIGIN[0], CHAR_ORIGIN[1]);
     this.dog = this.add.image(0, 0, '__DEFAULT').setOrigin(DOG_ORIGIN[0], DOG_ORIGIN[1]);
     this.rideHorse = this.add.image(0, 0, horseTexture(), 'idle').setVisible(false);
+    const bt = boatTex();
+    this.rowBoat = this.add.image(0, 0, bt.key).setOrigin(bt.fx, bt.fy).setVisible(false);
     this.originFor(this.rideHorse, 'horse');
     this.fishG = this.add.graphics().setScale(U).setDepth(BIG - 3);
     this.fishBub = new Bubble(this);
@@ -188,6 +191,15 @@ export class WorldScene extends Phaser.Scene {
     }
     if (g == 1) return `path-${se == 3 ? 1 : 0}-${h < 0.5 ? 0 : 1}-${se}`;
     if (g == 4) return `rail-${se}`;
+    if (g == 5) return `sand-${se == 3 ? 1 : 0}-${h < 0.5 ? 0 : 1}`;
+    if (g == 6) return `jetty-${se == 3 ? 1 : 0}`;
+    if (g == 2 && inLake(x)) {
+      // the lake never freezes, and has sandy banks
+      const isLand = (dx: number, dy: number) => { const xx = x + dx, yy = y + dy; return xx >= 0 && yy >= 0 && xx < W && yy < H && S.g[I(xx, yy)] != 2 && S.g[I(xx, yy)] != 6; };
+      if (usingShore()) { const code = shoreCode(isLand); if (code != 'nnnn') return `sshore-${code}`; }
+      const e = isLand(0, -1) ? 1 : 0, ph = Math.floor((((x * 0.9 + y * 0.6) / (Math.PI * 2)) * WATER_FRAMES)) % WATER_FRAMES;
+      return `water-0-${(this.waterFrame + ph) % WATER_FRAMES}-${e}`;
+    }
     if (g == 2) {
       if (usingShore()) {
         const code = shoreCode((dx, dy) => { const xx = x + dx, yy = y + dy; return xx >= 0 && yy >= 0 && xx < W && yy < H && S.g[I(xx, yy)] != 2; });
@@ -225,6 +237,9 @@ export class WorldScene extends Phaser.Scene {
       case 'ctile': return ctileTex(o.n);
       case 'chair': return chairTex();
       case 'ctab': return ctabTex(o.c || 0);
+      case 'boat': return boatTex();
+      case 'pot': return potTex(S.day - o.d >= POT_DAYS);
+      case 'bottle': return bottleTex();
       case 'barrel': return propTex('barrel', S.home.bw <= 0 ? 0 : Math.min(4, Math.ceil(S.home.bw / 5)));
       case 'coop': return propTex('coop', Math.min(3, S.home.eggs || 0));
       case 'hive': return propTex('hive', S.home.honey > 0 ? 1 : 0);
@@ -434,12 +449,15 @@ export class WorldScene extends Phaser.Scene {
     const ox = a ? (a.x - P.x) * k : 0, oy = a ? (a.y - P.y) * k : 0;
     const moving = rt.path.length > 0;
     const fr = moving ? 'w' + (Math.floor(((now * 14) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'idle';
-    const riding = S.ride != null, pd = (Math.round(P.y) + 1) * TS - 0.5, seat = rt.sit ? -5 : 0;
+    const riding = S.ride != null, pd = (Math.round(P.y) + 1) * TS - 0.5, rowing = !!S.rowing, seat = rt.sit ? -5 : rowing ? -3 + Math.sin(now * 2.2) * 0.8 : 0;
     const rideBob = riding && moving ? -Math.abs(Math.sin(now * 12)) * 1.6 : 0;
-    this.player.setFrame(riding ? 'idle' : fr).setFlipX(P.dir < 0)
+    this.player.setFrame(riding || rowing ? 'idle' : fr).setFlipX(P.dir < 0)
       .setPosition((P.x * 32 + 16 + ox + (rt.sit ? -P.dir * 2 : 0)) * U, (P.y * 32 + 28 + oy + seat + (riding ? (usingPack() ? -17 : -13) + rideBob : 0)) * U)
       .setDepth(pd).setVisible(!this.aboard);
     this.rideHorse.setVisible(riding);
+    this.rowBoat.setVisible(rowing);
+    if (rowing) this.rowBoat.setFlipX(P.dir < 0).setAngle(moving ? Math.sin(now * 7) * 2 : 0)
+      .setPosition((P.x * 32 + 16) * U, (P.y * 32 + 26 + Math.sin(now * 2.2) * 0.8) * U).setDepth(pd + 0.01);
     if (riding) {
       const hf = moving ? 'w' + (Math.floor(((now * 12) / (Math.PI * 2)) * WALK_FRAMES) % WALK_FRAMES) : 'idle';
       this.rideHorse.setFrame(hf).setFlipX(P.dir < 0).setPosition((P.x * 32 + 16) * U, (P.y * 32 + 29) * U).setDepth(pd - 0.01);
@@ -526,6 +544,16 @@ export class WorldScene extends Phaser.Scene {
   private drawFishing() {
     const g = this.fishG, f = rt.fishing, now = rt.now;
     g.clear();
+    if (S.rowing && !f) {
+      // oars: sweep while rowing, rest in the water otherwise
+      const a = rt.path.length ? Math.sin(now * 7) : 0, cx = P.x * 32 + 16, cy = P.y * 32 + 22;
+      for (const side of [-1, 1]) {
+        const sx = cx + side * 8, ex = cx + side * (25 + a * 3), ey = cy + 8 - a * 3;
+        g.lineStyle(3.4, 0x3f2631); g.lineBetween(sx, cy, ex, ey);
+        g.lineStyle(1.6, 0xcf8254); g.lineBetween(sx, cy, ex, ey);
+        g.fillStyle(0x3f2631); g.fillRect(ex - 3, ey - 1, 6, 4); g.fillStyle(0xcf8254); g.fillRect(ex - 2, ey, 4, 2);
+      }
+    }
     if (!f) { this.fishBub.show(false); return; }
     const bx = f.x * 32 + 16, by = f.y * 32 + 16 + (f.ph ? Math.sin(now * 30) * 2.5 : Math.sin(now * 2.5) * 1.2);
     const hx = P.x * 32 + 16 + (P.dir || 1) * 7, hy = P.y * 32 + 8, tx = hx + (bx - hx) * 0.25, ty = hy - 16;

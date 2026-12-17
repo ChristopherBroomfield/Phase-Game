@@ -24,12 +24,17 @@ export const IT: Record<string, Item> = {
   honeyjar: { n: 'Jar of honey', i: '🍯', v: 22, food: 30 }, jam: { n: 'Bramble jam', i: '🫐', v: 18, food: 25 },
   pickle: { n: 'Pickled carrots', i: '🥕', v: 15, food: 18 }, pie: { n: 'Berry pie', i: '🥧', v: 24, food: 45 },
   cake: { n: 'Honey cake', i: '🍰', v: 34, food: 55 }, pasty: { n: 'Cheese pasty', i: '🥟', v: 28, food: 60 },
+  // from the lake: sea fish caught from the boat, and the pots for crabs and lobsters
+  mackerel: { n: 'Mackerel', i: '🐟', v: 6, food: 14 }, prawn: { n: 'Prawns', i: '🦐', v: 7, food: 8 }, seabass: { n: 'Sea bass', i: '🐠', v: 14, food: 20 },
+  squid: { n: 'Squid', i: '🦑', v: 16, food: 16 }, octopus: { n: 'Octopus', i: '🐙', v: 40, food: 24 }, seaweed: { n: 'Seaweed', i: '🌿', v: 1, food: 3 },
+  crab: { n: 'Crab', i: '🦀', v: 9, food: 12 }, lobster: { n: 'Lobster', i: '🦞', v: 26, food: 22 },
+  crabpot: { n: 'Crab pot', i: '🧺', v: 5 }, lobsterpot: { n: 'Lobster pot', i: '🪤', v: 9 },
   coins: { n: 'Coins', i: '🪙' }
 };
 
 export const SEEDS = ['potato_seed', 'carrot_seed', 'wheat_seed'];
 export const CROPS: Record<string, { days: number; y: number }> = { potato: { days: 4, y: 3 }, carrot: { days: 3, y: 3 }, wheat: { days: 5, y: 4 } };
-export const GOODS: [string, number][] = [['potato_seed', 4], ['carrot_seed', 4], ['wheat_seed', 4], ['bread', 16], ['wood', 5], ['stone', 7]];
+export const GOODS: [string, number][] = [['potato_seed', 4], ['carrot_seed', 4], ['wheat_seed', 4], ['bread', 16], ['wood', 5], ['stone', 7], ['crabpot', 10], ['lobsterpot', 18]];
 export const DIFF = [
   { n: 'Easy', dr: 0.7, en: 0.8, dry: 5, rain: 0.1, lose: 0 },
   { n: 'Medium', dr: 1, en: 1, dry: 3, rain: 0, lose: 0.5 },
@@ -78,6 +83,8 @@ export const MARKET_SELLS: [string, number][] = [['jar', 3]];
 export const COOKBOOK = 35;
 /** The city café: a cup of coffee, and the hour the last train home leaves. */
 export const COFFEE = 4, LAST_TRAIN = 22;
+/** The lake: extra columns added to the right of the map, and the days a pot takes to fill. */
+export const LAKE_W = 12, POT_DAYS = 2;
 
 /** Power and sanitation sold at the general store. */
 export const UTIL = [

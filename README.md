@@ -18,7 +18,7 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 | 3 | Animals (sheep, cow, horse), riding, fishing, wool and milk, cheese and fish pie, bed and blankets | ✅ Done |
 | 4 | Solar, wind and battery power; toilet and water filter; character creator | ✅ Done |
 | 5 | Railway to the city: station and conductor, train ride, farmers' market, jars, cookbook and finished goods | ✅ Done |
-| 6 | The lake: a big lake at the map's edge with a boat to row out and fish for sea varieties; crab and lobster pots to cast out and check two days later (sometimes empty); messages in bottles that wash up, each with an unreadable little note to throw back | 📝 Planned |
+| 6 | The lake: a lake off the right of the map with a beach and jetty; row the boat out to fish for sea fish; crab and lobster pots to set and haul two days later (sometimes empty); messages in bottles that wash up, each with an unreadable note to throw back | ✅ Done |
 | 7 | A walkable city: streets, traffic, a river and park; a market vendor; a café terrace where you sit, order coffee and phone a neighbour to come and join you | ✅ Done |
 
 ## How to play
@@ -28,6 +28,10 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 - **Fish**: once you've built a rod, tap the pond to cast, then tap again when you see ❗.
 - Build a pen, byre or stable from your home menu. Tap animals to feed, shear or milk them, and tap the horse to ride.
 - The **general store** sells solar panels, a wind turbine, batteries, a composting toilet and a water filter. A powered home (⚡ by the clock) needs no firewood and keeps food fresh for longer.
+- The **lake** lies off the right of the map. Tap the boat at the jetty to row out: tap the water to row, tap the shore to land. With 🎣 Fish on you catch
+  sea fish out there (mackerel, prawns, sea bass, squid and, rarely, an octopus). **🦀 Pots** drops a crab or lobster pot (from the general store)
+  over the side; a flag shows when it's been down two days, then tap it to haul it up. Bottles wash up on the sand now and then.
+  The lake never freezes. Older saves get the lake too: the map grows to the right.
 - The **station** at the bottom of the map runs trains to the **city** from 07:00 to 19:00. Buy a 🪙6 return ticket from the conductor and board.
   The city is a small map you walk around like the farm. Tap the station building to go home; the last train leaves at 22:00 and takes you whether you're ready or not.
 - At the **café**, tap a chair on the terrace to sit. Then **☕ Coffee** (🪙4) quenches thirst and perks you up, and **📱 Phone** lists your neighbours:
@@ -72,7 +76,7 @@ The game has two art styles, switched from **🎒 Bag** (the page reloads):
   (a re-glazed billboard) from [Tiny City](https://kenney.nl/assets/tiny-city). None of the packs has a horse, wind turbine,
   battery, coop, kennel or scarecrow, so those are hand-made pixel sprites in the same style (pixel grids in `src/art/art.ts`).
   The station is built from Tiny Town tiles and the city from Tiny City (both are loaded in either art style). The train, the market stalls,
-  the café's tables, parasols, chairs and awning, and the railway track are hand-made too.
+  the café's tables, parasols, chairs and awning, the rowing boat, pot floats, bottles, jetty and beach, and the railway track are hand-made too.
   [Issue #1](https://github.com/ChristopherBroomfield/Phase-Game/issues/1) tracks finding pack art to replace the hand-made pieces.
 - **Drawn**: everything drawn in code, as in the original HTML game.
 

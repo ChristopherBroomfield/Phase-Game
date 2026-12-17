@@ -85,3 +85,5 @@ input,select{user-select:text;-webkit-user-select:text}
 /* in the city the farm tools give way to the city's own buttons */
 body.city #bar{display:none!important}
 .li .ic .face{width:30px;height:30px;border-radius:50%;background:#cfe7b8;border:2px solid var(--line);display:block;margin:auto}
+.note{background:#f6ecd2;border:2px dashed #c9b58a;border-radius:6px;padding:10px 14px;margin:8px 0;font-family:'Segoe Script','Bradley Hand','Comic Sans MS',cursive;font-size:17px;color:#4a5a8a;filter:blur(1.1px);transform:rotate(-1.5deg)}
+.note p{margin:4px 0}

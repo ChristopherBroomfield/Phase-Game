@@ -191,8 +191,10 @@ export function shoreCode(land: (dx: number, dy: number) => boolean) {
   }
   return code;
 }
-function shoreTile(se: number, code: string) {
-  const g = PGRASS[se][0];
+const SAND = '#f2d27a';
+function shoreTile(se: number, code: string, sand = false) {
+  const g = sand ? SAND : PGRASS[se][0];
+  if (sand) se = 0; // the lake never freezes
   const m: Record<string, string> = { '#84c669': g, '#65a556': shade(g, -0.2), '#8bd87d': shade(g, 0.12), ...(se == 3 ? ICE : {}) };
   ctx.imageSmoothingEnabled = false;
   for (let q = 0; q < 4; q++) {
@@ -200,6 +202,23 @@ function shoreTile(se: number, code: string) {
     ctx.drawImage(recol(SHORE_Q[code[q]][q], m), x, y, w, h, x * 2, y * 2, w * 2, h * 2);
   }
   ctx.imageSmoothingEnabled = true;
+}
+/** Lake beach. */
+function sandTile(se: number, v: number) {
+  const w = se == 3;
+  // the lake's beach keeps its colour all year (its banks are sandy too); winter only frosts it
+  ctx.fillStyle = PACK ? SAND : '#e8cf8f'; ctx.fillRect(0, 0, TILE, TILE);
+  const d = v ? [[6, 20], [22, 8], [14, 4], [26, 24], [4, 6]] : [[12, 14], [2, 26], [24, 18], [8, 4], [20, 28]];
+  px2('#d9b25e', d); px2(w ? '#ffffff' : '#fff0c0', [[v ? 18 : 6, v ? 14 : 22], [v ? 8 : 26, v ? 28 : 8], ...(w ? [[v ? 2 : 14, v ? 12 : 2], [v ? 28 : 18, v ? 18 : 30]] : [])]);
+}
+/** Jetty boards over the water. */
+function jettyTile(se: number) {
+  waterTile(se == 3 ? 0 : se, 0, false);
+  const o = PACK ? KP.out : '#4a3220', m = PACK ? KP.dirt : '#c49460', d = PACK ? KP.dirtM : '#9c6f43';
+  ctx.fillStyle = o; ctx.fillRect(0, 3, TILE, 24); ctx.fillRect(3, 26, 5, 6); ctx.fillRect(24, 26, 5, 6);
+  ctx.fillStyle = m; ctx.fillRect(0, 5, TILE, 20);
+  ctx.fillStyle = d; for (let x = 6; x < TILE; x += 8) ctx.fillRect(x, 5, 2, 20); ctx.fillRect(0, 23, TILE, 2);
+  ctx.fillStyle = PACK ? KP.dirtD : '#7a5232'; ctx.fillRect(4, 27, 3, 5); ctx.fillRect(25, 27, 3, 5);
 }
 /** Railway track over grass (Tiny Dungeon's minecart rails were too chunky at this scale). */
 function railTile(se: number) {
@@ -235,6 +254,8 @@ export function buildGroundTileset() {
   for (const e of [0, 1]) tiles.push([`water-1-0-${e}`, () => waterTile(3, 0, !!e)]);
   for (const w of [0, 1]) for (const m of [0, 1]) for (const wi of [0, 1]) tiles.push([`soil-${w}-${m}-${wi}`, () => soilTile(!!w, !!m, !!wi)]);
   for (let se = 0; se < 4; se++) tiles.push([`rail-${se}`, () => railTile(se)]);
+  for (const w of [0, 1]) for (const v of [0, 1]) tiles.push([`sand-${w}-${v}`, () => sandTile(w ? 3 : 0, v)]);
+  for (const w of [0, 1]) tiles.push([`jetty-${w}`, () => jettyTile(w ? 3 : 0)]);
 
   // spare slots at the end are filled on demand with shoreline tiles (only the shapes the pond needs)
   const rows = Math.ceil((tiles.length + SPARE) / COLS); // spare slots: shoreline and city tiles, made on demand
@@ -263,6 +284,12 @@ export function groundIndex(name: string) {
   if (name.startsWith('shore-') && nextSlot < lastSlot) {
     const [, se, code] = name.split('-');
     paintSlot(name, () => shoreTile(+se, code), nextSlot++);
+    groundTex!.refresh();
+    return groundIdx[name];
+  }
+  // 'sshore-<code>': the lake's sandy banks
+  if (name.startsWith('sshore-') && nextSlot < lastSlot) {
+    paintSlot(name, () => shoreTile(0, name.slice(7), true), nextSlot++);
     groundTex!.refresh();
     return groundIdx[name];
   }
@@ -672,6 +699,43 @@ export function carTex(van: number) {
 }
 
 /* ---------- characters ---------- */
+
+/* ---------- the lake: rowing boat, pot buoys and bottles (hand-made) ---------- */
+/** Rowing boat hull, side on, facing right; it sits low in the water with the anchor at the waterline. */
+export function boatTex() {
+  return crisp(objTex('boat', -10, 0, 42, 32, 16, 26, (px, py) => {
+    const x0 = px - 8, y0 = py + 12, inset = [0, 0, 1, 1, 2, 3, 5];
+    ctx.fillStyle = 'rgba(30,70,110,.25)'; ctx.fillRect(x0 + 2, y0 + 14, 44, 4);
+    for (let r = 0; r < 7; r++) for (let c = inset[r]; c <= 23 - inset[r]; c++) {
+      const edge = r == 0 || r == 6 || c == inset[r] || c == 23 - inset[r];
+      ctx.fillStyle = edge ? KP.out : r == 1 ? KP.dirt : r == 3 ? '#5a7fc9' : KP.dirtD;
+      ctx.fillRect(x0 + c * 2, y0 + r * 2, 2, 2);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillRect(x0 + 2, y0 + 12, 6, 2); ctx.fillRect(x0 + 38, y0 + 12, 6, 2);
+  }));
+}
+/** A pot's marker float; with a yellow flag once there may be something in it. */
+export function potTex(ready: boolean) {
+  return crisp(objTex('pot-' + (ready ? 1 : 0), 0, -16, 32, 32, 16, 24, (px, py) => {
+    ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(px + 6, py + 24, 20, 2);
+    ctx.fillStyle = KP.out; ctx.fillRect(px + 10, py + 12, 12, 13);
+    ctx.fillStyle = '#c34b35'; ctx.fillRect(px + 12, py + 14, 8, 4); ctx.fillStyle = '#ffffff'; ctx.fillRect(px + 12, py + 18, 8, 5);
+    if (ready) {
+      ctx.fillStyle = KP.out; ctx.fillRect(px + 15, py - 6, 3, 19); ctx.fillRect(px + 17, py - 7, 10, 9);
+      ctx.fillStyle = '#ffd24a'; ctx.fillRect(px + 18, py - 6, 8, 7);
+    }
+  }));
+}
+/** A message in a bottle, washed up on the sand. */
+export function bottleTex() {
+  return crisp(objTex('bottle', 0, 0, 32, 32, 16, 24, (px, py) => {
+    shadow(px + 16, py + 24, 10, 2.5, 0.2);
+    const G = ['....oooooo..', '.oogggggggoo', 'okgqqggggggoooo', 'ogeeeeeeeggoWWo', 'okgggggggggoooo', '.oogggggggoo', '....oooooo..'];
+    const col: Record<string, string> = { o: KP.out, g: '#7fbf8a', q: '#d9f2dc', e: '#fff7df', k: '#5c9a6a', W: '#b86542' };
+    G.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] != '.') { ctx.fillStyle = col[r[i]]; ctx.fillRect(px + 2 + i * 2, py + 10 + j * 2, 2, 2); } });
+  }));
+}
+
 export const WALK_FRAMES = 8;
 /** Sprite sheet for a person: frame 'idle' plus 'w0'..'w7'. Anchor at the feet. */
 export function charTexture(skin: string, shirt: string, hat: string) {

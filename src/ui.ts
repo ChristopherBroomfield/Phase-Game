@@ -6,7 +6,7 @@ import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
   newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH,
   powerMsg, buyUtil, applyLooks, Config, trainsRunning, buyTicket, board, goHome, mktPrice, mktSell, mktBuy,
-  orderCoffee, callFriend, stand
+  orderCoffee, callFriend, stand, SEAFISH, castPot, throwBottle, NOTES
 } from './game';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -268,7 +268,7 @@ function openBag() {
   for (const k in S.inv) { if (S.inv[k] < 1) continue; any = true; s += '<div class="cell">' + IT[k].i + ' <b>' + S.inv[k] + '</b><br>' + IT[k].n + '</div>'; }
   s += '</div>';
   if (!any) s += '<p class="sub">Empty.</p>';
-  if (S.rod) s += '<h3>Fish caught</h3><div class="grid">' + FISH.filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
+  if (S.rod) s += '<h3>Fish caught</h3><div class="grid">' + [...FISH, ...SEAFISH, ['crab', 0, 'Pots'], ['lobster', 0, 'Pots']].filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
   s += '<h3>Neighbours</h3>' + S.npcs.map(n => li('🧑‍🌾', ND[n.id].name + ' <small>' + ND[n.id].role + (n.req ? ' · has a request' : '') + '</small>', hearts(n.f, '13px'))).join('');
   if (S.home.book) s += '<div class="row">' + B('book', '📖 Cookbook', '', false, 'alt') + '</div>';
   open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('cedit', '🎨 Characters', '', false, 'alt') + B('artsw', usingPack() ? '🖌️ Switch to drawn art' : '🧩 Switch to Tiny Farm art', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
@@ -288,6 +288,7 @@ acts.howto = () => {
     '<li>Tap your <b>dog</b> for a pat. It follows you everywhere and sometimes digs things up overnight.</li>' +
     '<li>The <b>general store</b> by the big pond sells seeds and supplies, plus solar panels, a wind turbine, batteries and sanitation. It buys anything, cheaply.</li>' +
     '<li>A <b>powered</b> home (⚡ by the clock) needs no firewood, keeps food fresh for longer and pumps the well into your bucket. You need 2 ⚡ a day; a battery saves the spare.</li>' +
+    '<li>The <b>lake</b> lies off the right of the map. Tap the boat at the jetty to row out: 🎣 fish there for sea fish, and 🦀 set crab and lobster pots (from the store) to haul two days later. Bottles wash up on the sand now and then.</li>' +
     '<li>The <b>railway station</b> at the bottom of the map runs trains to the <b>city</b> from 7:00 to 19:00. Its <b>farmers\' market</b> pays well for finished food, and sells jars (for honey, jam and pickles) and a cookbook of richer recipes.</li>' +
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +
     '<p class="sub">Keyboard: arrows or WASD to move, Space to use what you face.</p>' +
@@ -311,7 +312,31 @@ function wireBar() {
     S.can--; P.drink = clamp(P.drink + (S.home.filter ? 38 : 25)); hooks.float('💧', P.x, P.y); hud();
   };
   $('t-bag').onclick = () => openBag();
+  $('t-pot').onclick = () => openPots();
 }
+
+/* ---------- the lake ---------- */
+function openPots() {
+  let s = '<h2>🦀 Pots</h2><p class="sub">Drop a pot over the side and come back in two days. Sometimes there is something in it, sometimes not. Hauling a pot gives it back to you.</p>';
+  s += li('🦀', 'Crab pot', 'you have ' + cnt('crabpot') + ' · crabs, often', B('pot', 'Set one', 'crabpot', !cnt('crabpot')));
+  s += li('🦞', 'Lobster pot', 'you have ' + cnt('lobsterpot') + ' · lobsters, if you are lucky', B('pot', 'Set one', 'lobsterpot', !cnt('lobsterpot')));
+  if (!cnt('crabpot') && !cnt('lobsterpot')) s += '<p class="sub">The general store sells crab and lobster pots.</p>';
+  open(s + '<div class="row">' + B('close', 'Back to rowing', '', false, 'alt') + '</div>');
+}
+acts.pot = t => { close(); castPot(t); hud(); };
+/** A message in a bottle: nobody can read it, but you can tell a little. */
+function openBottle(i: number) {
+  const o = S.o[i];
+  if (!o) return;
+  let n = o.n * 7919;
+  const r = () => (n = (n * 16807 + 11) % 2147483647) / 2147483647;
+  const word = () => Array.from({ length: 2 + Math.floor(r() * 6) }, () => 'aeiounrstlmdhcw'[Math.floor(r() * 15)]).join('');
+  const lines = Array.from({ length: 4 }, () => Array.from({ length: 3 + Math.floor(r() * 3) }, word).join(' '));
+  open('<h2>🍾 A message in a bottle</h2><p class="sub">You pull out the cork and unroll the note. The ink has run and the writing is in no language you know.</p>' +
+    '<div class="note">' + lines.map(l => '<p>' + l + '</p>').join('') + '</div>' +
+    '<p class="sub">All you can make out is ' + NOTES[o.n % NOTES.length] + '.</p><div class="row">' + B('throwb', '🌊 Throw it back', String(i)) + '</div>');
+}
+acts.throwb = v => { close(); throwBottle(+v); };
 
 /* ---------- HUD ---------- */
 export function hud() {
@@ -328,6 +353,8 @@ export function hud() {
   $('seed-i').textContent = IT[t].i; $('seed-n').textContent = 'Seed ×' + cnt(S.seed);
   $('t-hoe').classList.toggle('on', S.hoe);
   ($('t-fish') as HTMLButtonElement).hidden = !S.rod; $('t-fish').classList.toggle('on', S.fish);
+  ($('t-pot') as HTMLButtonElement).hidden = !S.rowing;
+  ($('t-hoe') as HTMLButtonElement).hidden = !!S.rowing; ($('t-seed') as HTMLButtonElement).hidden = !!S.rowing;
   $('hint').textContent = hintText();
   for (const id of ['c-coffee', 'c-phone', 'c-stand']) ($(id) as HTMLButtonElement).hidden = !rt.sit;
   ($('c-eat') as HTMLButtonElement).hidden = !!rt.sit;
@@ -450,6 +477,7 @@ export function initUI() {
   ui.openMarket = openMarket;
   ui.openCafe = openCafe;
   ui.askTrainHome = askTrainHome;
+  ui.openBottle = openBottle;
   $('c-coffee').onclick = () => { if (orderCoffee()) hud(); };
   $('c-phone').onclick = () => openPhone();
   $('c-stand').onclick = () => { stand(); hud(); };

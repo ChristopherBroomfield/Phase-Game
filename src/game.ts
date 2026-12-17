@@ -2,7 +2,7 @@
 // Rendering lives in scenes/WorldScene.ts and menus in ui.ts; this file only talks to them through `hooks`.
 import {
   IT, CROPS, SEEDS, DIFF, RAINP, SEAS, CW, CH, ROLES, RK, NAMES, SKIN, COL, HATC, COAT, ROOFS, SAVE_KEY, DAYLEN, RECIPES, UTIL,
-  TICKET, TRAINS, COOKBOOK, MARKET_SELLS, COFFEE, LAST_TRAIN
+  TICKET, TRAINS, COOKBOOK, MARKET_SELLS, COFFEE, LAST_TRAIN, LAKE_W, POT_DAYS
 } from './data';
 
 /* ---------- types ---------- */
@@ -26,6 +26,8 @@ export interface State {
   st?: { x: number; y: number }; ret?: number; city?: boolean; mkt?: { d: number; s: Record<string, number> };
   /** Coffees drunk today, and the day each neighbour last had a coffee with you. */
   cof?: { d: number; n: number }; met?: Record<string, number>;
+  /** The lake: its first column, the jetty's landward end; out in the boat; bottles found. */
+  lake?: { x0: number; jx: number; jy: number }; rowing?: boolean; bottles?: number;
 }
 export interface Config {
   diff: number; n: number; p: Look; dog: { name: string; coat: string; patch: string; ears: number };
@@ -100,6 +102,11 @@ export function walk(x: number, y: number) {
   const o = S.o[i];
   return !o || o.k == 'crop';
 }
+/** Out in the boat you can only go on open lake water. */
+export const inLake = (x: number, _y = 0) => !!S.lake && !S.city && x >= S.lake.x0;
+export const rowable = (x: number, y: number) => inb(x, y) && inLake(x, y) && S.g[I(x, y)] == 2 && !S.o[I(x, y)];
+/** Where the player can go: on foot, or by boat. */
+const pwalk = (x: number, y: number) => (S.rowing ? rowable(x, y) : walk(x, y));
 function fl(txt: string, x = P.x, y = P.y) { hooks.float(txt, x, y); }
 const toast = (m: string) => hooks.toast(m);
 
@@ -199,6 +206,7 @@ export function boot() {
   rt.R = {};
   for (const n of S.npcs) rt.R[n.id] = { path: [], wait: Math.random() * 2, task: null, work: 0, bub: null, greet: 0, moving: false };
   ensureStore();
+  ensureLake();
   ensureStation();
   // a save made in the city wakes up back on the platform
   if (S.city || S.ret) { S.city = false; S.ret = 0; S.p.x = S.st!.x; S.p.y = H - 3; if (S.dog) { S.dog.x = S.st!.x + 1; S.dog.y = H - 3; } }
@@ -268,6 +276,113 @@ function ensureStation() {
     }
   }
   S.st = { x: sx, y: by };
+}
+
+
+/* ---------- the lake ---------- */
+/** Widens the map by LAKE_W columns on the right for a lake with a sandy shore, a jetty and a rowing boat. Old saves get it too. */
+function ensureLake() {
+  if (S.lake) return;
+  const oW = W, nW = W + LAKE_W, g: number[] = [], o: (Obj | null)[] = [];
+  for (let y = 0; y < H; y++) for (let x = 0; x < nW; x++) { const old = x < oW; g.push(old ? S.g[y * oW + x] : 0); o.push(old ? S.o[y * oW + x] : null); }
+  for (const n of S.npcs) n.plots = n.plots.map(i => (i % oW) + Math.floor(i / oW) * nW);
+  S.g = g; S.o = o; W = S.W = nW;
+  // the shoreline wanders a little, and curves round to a beach above the railway
+  const shore = (y: number) => Math.max(1, 2 + Math.round(Math.sin(y * 0.45) * 1.2 + Math.sin(y * 1.3 + 1) * 0.8) + (y > H - 9 ? (y - (H - 9)) * 2 : 0));
+  for (let y = 0; y < H; y++) for (let c = 0; c < LAKE_W; c++) {
+    const i = I(oW + c, y), s = y <= H - 5 ? shore(y) : 99;
+    g[i] = y == H - 2 ? 4 : c >= s ? 2 : c >= s - 2 ? 5 : 0;
+    if (g[i] == 0 && hash(oW + c, y) < 0.08 && y < H - 4) o[i] = { k: 'tree', g: 3, hp: 3 };
+  }
+  // a jetty out into the water, with the boat tied up at the end
+  const jy = Math.floor((H - 6) / 2), s = shore(jy), jx = oW + s;
+  for (let k = 0; k < 3; k++) { g[I(jx + k, jy)] = 6; o[I(jx + k, jy)] = null; }
+  o[I(jx + 3, jy)] = { k: 'boat' };
+  S.lake = { x0: oW, jx, jy };
+  // a path from the jetty to the nearest path on the farm
+  const ok = (x: number, y: number) => {
+    if (!inb(x, y)) return false;
+    const i = I(x, y), ob = S.o[i];
+    return S.g[i] != 2 && S.g[i] != 4 && S.g[i] != 3 && S.g[i] != 6 && !(ob && ['h', 'store', 'station', 'cond'].includes(ob.k));
+  };
+  const prev = new Int32Array(W * H).fill(-1), q = [I(jx - 1, jy)];
+  prev[q[0]] = q[0];
+  for (let qi = 0; qi < q.length; qi++) {
+    const c = q[qi], cx = c % W, cy = (c / W) | 0;
+    if (S.g[c] == 1 && cy < H - 3) { for (let k = c; k != q[0]; k = prev[k]) { if (S.g[k] == 0) S.g[k] = 1; S.o[k] = null; } S.o[q[0]] = null; break; }
+    for (const [dx, dy] of [[-1, 0], [0, -1], [0, 1], [1, 0]]) {
+      const nx = cx + dx, ny = cy + dy;
+      if (!ok(nx, ny) || prev[I(nx, ny)] != -1) continue;
+      prev[I(nx, ny)] = c; q.push(I(nx, ny));
+    }
+  }
+  spawnBottle(1);
+}
+/** Now and then a bottle washes up on the sand. */
+function spawnBottle(chance = 0.4) {
+  if (!S.lake || S.o.some(o => o && o.k == 'bottle') || Math.random() > chance) return;
+  const c: number[] = [];
+  for (let y = 0; y < H; y++) for (let x = S.lake.x0; x < W; x++) { const i = I(x, y); if (S.g[i] == 5 && !S.o[i] && nearWater(x, y)) c.push(i); }
+  if (c.length) S.o[pick(c)] = { k: 'bottle', n: rnd(1000) };
+}
+/** What you can make out on a note from a bottle. */
+export const NOTES = ['a little drawing of a boat', 'a sketch of a lighthouse', 'a pressed flower, gone brown', 'a drawing of a fish with a big smile', 'what might be a map, or possibly a cat',
+  'a row of kisses at the bottom', 'a date, a very long time ago', 'a doodle of the moon and three stars', 'a smudged thumbprint in blue ink', 'a tiny painted seashell'];
+export function throwBottle(i: number) {
+  const o = S.o[i];
+  if (!o || o.k != 'bottle') return;
+  S.o[i] = null; hooks.tile(i);
+  S.bottles = (S.bottles || 0) + 1;
+  const x = i % W, y = (i / W) | 0, w = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => inb(x + a, y + b) && S.g[I(x + a, y + b)] == 2) || [0, 0];
+  hooks.burst('splash', x + w[0] * 2, y + w[1] * 2);
+  toast('Plop. Off it bobs, to somebody else.');
+}
+function boardBoat(i: number, tx: number, ty: number) {
+  if (S.ride != null) dismount(true);
+  S.o[i] = null; hooks.tile(i);
+  P.x = tx; P.y = ty; S.rowing = true; S.hoe = false; rt.path = [];
+  toast('You push off. Tap the water to row' + (S.rod ? ', 🎣 Fish for sea fish' : '') + ', 🦀 Pots to set a pot, and tap the shore to land.');
+}
+/** Tie the boat up where you are and step ashore onto (tx, ty), or just tie it up (sleeping, fainting). */
+function moor(tx?: number, ty?: number) {
+  if (!S.rowing) return;
+  const i = I(Math.round(P.x), Math.round(P.y));
+  S.o[i] = { k: 'boat' }; hooks.tile(i);
+  S.rowing = false;
+  if (tx != null) { P.x = tx; P.y = ty!; }
+}
+function boatAct(x: number, y: number): Action | null {
+  const i = I(x, y), o = S.o[i], g = S.g[i];
+  if (o) return o.k == 'pot' ? { t: 'haul' } : null;
+  if (g == 2) return S.fish && S.rod && inLake(x, y) ? { t: 'fish' } : null;
+  return walk(x, y) ? { t: 'land' } : null;
+}
+/** Drop a pot over the side, next to the boat. Returns false if you can't. */
+export function castPot(t: string) {
+  if (!S.rowing || cnt(t) < 1) return false;
+  const px = Math.round(P.x), py = Math.round(P.y);
+  const spot = [[P.dir, 0], [0, 1], [0, -1], [-P.dir, 0]].map(([a, b]) => [px + a, py + b]).find(([x, y]) => rowable(x, y));
+  if (!spot) { toast('No room here. Row somewhere more open.'); return false; }
+  const i = I(spot[0], spot[1]);
+  add(t, -1); S.o[i] = { k: 'pot', t, d: S.day }; hooks.tile(i);
+  hooks.burst('splash', spot[0], spot[1]); fl('🛟', spot[0], spot[1]);
+  toast(IT[t].n + ' set. Check it in ' + POT_DAYS + ' days.');
+  return true;
+}
+function haul(i: number) {
+  const o = S.o[i]!, x = i % W, y = (i / W) | 0, left = POT_DAYS - (S.day - o.d);
+  if (left > 0) { toast('Your ' + IT[o.t].n.toLowerCase() + '. Check back ' + (left == 1 ? 'tomorrow.' : 'in ' + left + ' days.')); return false; }
+  S.o[i] = null; add(o.t, 1);
+  const r = Math.random(), got: [string, number][] = [];
+  if (o.t == 'lobsterpot') { if (r < 0.35) got.push(['lobster', 1]); else if (r < 0.6) got.push(['crab', 1]); }
+  else if (r < 0.55) got.push(['crab', 1 + (Math.random() < 0.35 ? 1 : 0)]); else if (r < 0.7) got.push(['seaweed', 1 + rnd(2)]);
+  if (!got.length) { toast('Empty. Something had the bait and left.'); fl('🫙', x, y); }
+  for (const [k, n] of got) {
+    add(k, n); fl('+' + n + ' ' + IT[k].i, x, y);
+    if (k != 'seaweed') { const first = !S.caught[k]; S.caught[k] = (S.caught[k] || 0) + n; if (k == 'lobster') toast('🦞 A lobster! The fine dining kind.'); else if (first) toast('First crab in the book.'); }
+  }
+  hooks.burst('splash', x, y);
+  return true;
 }
 
 /* ---------- the railway, the city and its market ---------- */
@@ -486,7 +601,7 @@ function upGuest(dt: number) {
 function chat(gu: Guest) { if (gu.st == 'sit') { gu.bub = { t: '💬', ttl: 1.8 }; toast(ND[gu.id].name + ': “' + coffeeLine(gu.id) + '”'); } }
 
 /* ---------- movement ---------- */
-export function bfs(sx: number, sy: number, goal: (x: number, y: number) => boolean): number[][] | null {
+export function bfs(sx: number, sy: number, goal: (x: number, y: number) => boolean, ok = walk): number[][] | null {
   const prev = new Int32Array(W * H).fill(-1), q = [I(sx, sy)];
   prev[q[0]] = q[0];
   for (let qi = 0; qi < q.length; qi++) {
@@ -494,7 +609,7 @@ export function bfs(sx: number, sy: number, goal: (x: number, y: number) => bool
     if (goal(cx, cy)) { const out: number[][] = []; let k = c; while (k != q[0]) { out.push([k % W, (k / W) | 0]); k = prev[k]; } return out.reverse(); }
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = cx + dx, ny = cy + dy;
-      if (!walk(nx, ny)) continue;
+      if (!ok(nx, ny)) continue;
       const ni = I(nx, ny);
       if (prev[ni] != -1) continue;
       prev[ni] = c; q.push(ni);
@@ -519,6 +634,7 @@ type Action = { t: string; msg?: string; own?: string };
 export function actionAt(x: number, y: number): Action | null {
   if (!inb(x, y)) return null;
   if (S.city) return cityAct(x, y);
+  if (S.rowing) return boatAct(x, y);
   const i = I(x, y), o = S.o[i], g = S.g[i];
   if (o) {
     if (o.k == 'h') return o.own == 'p' ? { t: 'home' } : { t: 'knock', own: o.own };
@@ -526,6 +642,9 @@ export function actionAt(x: number, y: number): Action | null {
     if (o.k == 'scare') return { t: 'info', msg: 'Your scarecrow, keeping watch over the field.' };
     if (o.k == 'kennel') return { t: 'info', msg: (S.dog ? S.dog.name : 'The dog') + "'s kennel." };
     if (o.k == 'store') return { t: 'store' };
+    if (o.k == 'boat') return { t: 'board' };
+    if (o.k == 'pot') return { t: 'haul' };
+    if (o.k == 'bottle') return { t: 'bottle' };
     if (o.k == 'station' || o.k == 'cond') return { t: 'station' };
     if (o.k == 'solar' || o.k == 'turbine' || o.k == 'batt') return { t: 'info', msg: powerMsg() };
     if (o.k == 'toilet') return { t: 'info', msg: 'The composting toilet. Not glamorous, but the crops will thank you.' };
@@ -556,7 +675,7 @@ export function actionAt(x: number, y: number): Action | null {
   return null;
 }
 
-export const ui = { openHome: () => {}, openStore: () => {}, openStation: () => {}, openTalk: (_n: Npc) => {}, openMarket: () => {}, openCafe: () => {}, askTrainHome: () => {} };
+export const ui = { openHome: () => {}, openStore: () => {}, openStation: () => {}, openTalk: (_n: Npc) => {}, openMarket: () => {}, openCafe: () => {}, askTrainHome: () => {}, openBottle: (_i: number) => {} };
 
 function doAct(j: Job, tx: number, ty: number) {
   if (j.dog) { petDog(); return false; }
@@ -576,6 +695,10 @@ function doAct(j: Job, tx: number, ty: number) {
     case 'cafe': ui.openCafe(); return false;
     case 'cityhome': ui.askTrainHome(); return false;
     case 'sit': sit(tx, ty); return false;
+    case 'board': boardBoat(i, tx, ty); return false;
+    case 'land': moor(tx, ty); return false;
+    case 'haul': if (!haul(i)) return false; break;
+    case 'bottle': ui.openBottle(i); return false;
     case 'knock': toast(npc(a.own!).in ? ND[a.own!].name + ' is asleep.' : ND[a.own!].name + "'s place. Nobody's in."); return false;
     case 'till': if (!tire(3)) return false; S.g[i] = 3; fl('⛏️', tx, ty); hooks.burst('dirt', tx, ty); break;
     case 'plant': { add(S.seed, -1); const t = IT[S.seed].seed!; S.o[i] = { k: 'crop', t, s: 0, w: S.rain ? 1 : 0, d: 0, own: 'p' }; fl(IT[t].i, tx, ty); hooks.burst('dirt', tx, ty); break; }
@@ -620,7 +743,7 @@ export function tapTile(tx: number, ty: number) {
   if (a) { if (rt.Q.length < 12 && !rt.Q.some(q => q.x == tx && q.y == ty)) rt.Q.push({ x: tx, y: ty, tries: 0 }); return; }
   rt.Q = []; rt.job = null;
   const px = Math.round(P.x), py = Math.round(P.y);
-  const pa = bfs(px, py, walk(tx, ty) ? (x, y) => x == tx && y == ty : (x, y) => Math.abs(x - tx) + Math.abs(y - ty) <= 1);
+  const pa = bfs(px, py, pwalk(tx, ty) ? (x, y) => x == tx && y == ty : (x, y) => Math.abs(x - tx) + Math.abs(y - ty) <= 1, pwalk);
   if (pa) rt.path = pa;
 }
 
@@ -635,6 +758,7 @@ function upDog(dt: number) {
   DR.moving = false;
   if (DR.bub && (DR.bub.ttl -= dt) <= 0) DR.bub = null;
   if (DR.hold > 0) { DR.hold -= dt; return; }
+  if (S.rowing) return; // waits on the shore
   const dist = Math.hypot(d.x - P.x, d.y - P.y);
   if (dist > 14) { d.x = Math.round(P.x); d.y = Math.round(P.y); DR.path = []; return; }
   DR.t -= dt;
@@ -679,7 +803,7 @@ function upPlayer(dt: number) {
   if (rt.act) { rt.act.t -= dt; if (rt.act.t <= 0) rt.act = null; }
   if (rt.busy > 0) { rt.busy -= dt; return; }
   if (rt.fishing) { upFish(dt); return; }
-  if (rt.path.length) { moveAlong(P, rt.path, S.ride != null ? 8.5 : 4.6, dt); return; }
+  if (rt.path.length) { moveAlong(P, rt.path, S.ride != null ? 8.5 : S.rowing ? 3.2 : 4.6, dt); return; }
   const px = Math.round(P.x), py = Math.round(P.y);
   if (!rt.job && rt.Q.length) rt.job = rt.Q[0];
   const job = rt.job;
@@ -691,14 +815,14 @@ function upPlayer(dt: number) {
     const done = () => { rt.Q.shift(); rt.job = null; };
     if (Math.abs(px - tx) + Math.abs(py - ty) <= 1) { if (!doAct(job, tx, ty)) done(); }
     else if (job.tries++ > 4) { toast("Can't reach that."); done(); }
-    else { const pa = bfs(px, py, (x, y) => Math.abs(x - tx) + Math.abs(y - ty) <= 1); if (pa) rt.path = pa; else { toast("Can't get there."); done(); } }
+    else { const pa = bfs(px, py, (x, y) => Math.abs(x - tx) + Math.abs(y - ty) <= 1, pwalk); if (pa) rt.path = pa; else { toast(S.rowing ? "Can't row there." : "Can't get there."); done(); } }
     return;
   }
   const k = rt.keys;
   let dx = 0, dy = 0;
   if (k.ArrowLeft || k.a) dx = -1; else if (k.ArrowRight || k.d) dx = 1; else if (k.ArrowUp || k.w) dy = -1; else if (k.ArrowDown || k.s) dy = 1;
   if ((dx || dy) && rt.sit) stand();
-  if (dx || dy) { rt.face = [dx, dy]; if (dx) P.dir = dx; if (walk(px + dx, py + dy)) rt.path = [[px + dx, py + dy]]; }
+  if (dx || dy) { rt.face = [dx, dy]; if (dx) P.dir = dx; if (pwalk(px + dx, py + dy)) rt.path = [[px + dx, py + dy]]; }
 }
 
 /* ---------- time ---------- */
@@ -756,6 +880,7 @@ export function newDay(msgs: string[] = []) {
   }
   if (P.food > 30 && P.drink > 30) P.hp = clamp(P.hp + 12 + (h.toilet ? 8 : 0));
   rt.path = []; rt.Q = []; rt.job = null; rt.fishing = null;
+  spawnBottle();
   hooks.dayFade();
   const wx = se == 3 ? (S.rain ? '❄️ Snow today.' : 'Cold and clear.') : (S.rain ? '🌧️ Rain today — crops are watered.' : '☀️ Dry today.');
   toast('Day ' + S.day + ' · ' + SEAS[se] + '. ' + wx);
@@ -766,6 +891,7 @@ export function newDay(msgs: string[] = []) {
 }
 
 export function sleep(passed: boolean) {
+  moor();
   const h = S.home, msgs: string[] = [];
   let rest = [55, 75, 90, 100][h.lvl - 1] + (h.bed ? 15 : 0);
   if (passed) { rest *= 0.5; msgs.push('You nodded off where you stood. A poor night.'); }
@@ -783,6 +909,7 @@ export function sleep(passed: boolean) {
 }
 
 function faint() {
+  moor();
   S.faints++;
   const best = S.npcs.slice().sort((a, b) => b.f - a.f)[0], lost = Math.floor(S.coins * D().lose), who = ND[best.id].name;
   best.f = clamp(best.f + 1, 0, 10);
@@ -892,6 +1019,7 @@ export function hintText() {
   if (P.food < 30) return 'You are hungry — tap 🍽️ Eat';
   if (P.drink < 30) return S.can > 0 ? 'You are thirsty — tap 🪣 to drink' : 'Thirsty and out of water — fill up at the pond';
   if (rt.fishing) return rt.fishing.ph ? 'A bite! Tap now!' : 'Waiting for a bite… tap when you see ❗';
+  if (S.rowing) return 'Rowing — tap the water to row' + (S.rod ? ', 🎣 to fish' : '') + ', 🦀 Pots to set a pot, tap the shore to land';
   if (S.city) {
     const gu = rt.guest;
     if (gu) return gu.st == 'travel' ? ND[gu.id].name + ' is on the way…' : gu.st == 'sit' ? 'Order ☕ for two, or tap ' + ND[gu.id].name + ' for a chat' : gu.st == 'leave' ? ND[gu.id].name + ' heads back to the station' : ND[gu.id].name + ' is on the way to your table';
@@ -1082,10 +1210,12 @@ function animalAct(a: Animal) {
 
 /* ---------- fishing ---------- */
 export const FISH: [string, number, string][] = [['fish', 45, 'Common'], ['crayfish', 18, 'Uncommon'], ['trout', 18, 'Uncommon'], ['pike', 9, 'Rare'], ['goldcarp', 3, 'Very rare'], ['boot', 7, '']];
-function rollFish() {
+/** Out in the boat on the lake. */
+export const SEAFISH: [string, number, string][] = [['mackerel', 38, 'Common'], ['prawn', 16, 'Uncommon'], ['seabass', 16, 'Uncommon'], ['squid', 9, 'Rare'], ['octopus', 3, 'Very rare'], ['seaweed', 10, '']];
+function rollFish(sea = false) {
   const late = S.min >= 1080, se = season();
   let tot = 0;
-  const t = FISH.map(([k, w]) => { if (late && (k == 'pike' || k == 'goldcarp')) w *= 2; if (k == 'trout' && (se == 0 || se == 2)) w *= 1.5; tot += w; return [k, w] as [string, number]; });
+  const t = (sea ? SEAFISH : FISH).map(([k, w]) => { if (late && (k == 'pike' || k == 'goldcarp')) w *= 2; if (k == 'trout' && (se == 0 || se == 2)) w *= 1.5; tot += w; return [k, w] as [string, number]; });
   let r = Math.random() * tot;
   for (const [k, w] of t) if ((r -= w) < 0) return k;
   return 'fish';
@@ -1101,8 +1231,10 @@ export function fishTap() {
       const first = !S.caught[k];
       S.caught[k] = (S.caught[k] || 0) + 1;
       fl('+1 ' + IT[k].i + ' ' + IT[k].n);
-      hooks.burst(k == 'goldcarp' ? 'sparkle' : 'splash', f.x, f.y);
+      hooks.burst(k == 'goldcarp' || k == 'octopus' ? 'sparkle' : 'splash', f.x, f.y);
       if (k == 'goldcarp') toast('✨ A golden carp! Hardly anyone ever lands one.');
+      else if (k == 'octopus') toast('✨ An octopus! It looks as surprised as you are.');
+      else if (k == 'squid') toast('A squid! Mind the ink.');
       else if (k == 'pike') toast('A pike! That one put up a fight.');
       else if (first) toast('First ' + IT[k].n.toLowerCase() + ' in the book.');
     }
@@ -1112,8 +1244,8 @@ export function fishTap() {
 function upFish(dt: number) {
   const f = rt.fishing!;
   if ((f.t -= dt) > 0) return;
-  if (f.ph == 0) { f.ph = 1; f.k = rollFish(); f.t = f.k == 'goldcarp' ? 0.7 : f.k == 'pike' ? 0.85 : 1.1; hooks.burst('splash', f.x, f.y); }
-  else { toast(f.k == 'pike' || f.k == 'goldcarp' ? 'Something big got away…' : 'It got away…'); rt.fishing = null; }
+  if (f.ph == 0) { f.ph = 1; f.k = rollFish(!!S.rowing); f.t = f.k == 'goldcarp' || f.k == 'octopus' ? 0.7 : f.k == 'pike' || f.k == 'squid' ? 0.85 : 1.1; hooks.burst('splash', f.x, f.y); }
+  else { toast(['pike', 'goldcarp', 'squid', 'octopus'].includes(f.k!) ? 'Something big got away…' : 'It got away…'); rt.fishing = null; }
 }
 
 /* ---------- power & sanitation ---------- */
