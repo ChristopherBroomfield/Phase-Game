@@ -20,7 +20,7 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 | 5 | Railway to the city: station and conductor, train ride, farmers' market, jars, cookbook and finished goods | ✅ Done |
 | 6 | The lake: a lake off the right of the map with a beach and jetty; row the boat out to fish for sea fish; crab and lobster pots to set and haul two days later (sometimes empty); messages in bottles that wash up, each with an unreadable note to throw back | ✅ Done |
 | 7 | A walkable city: streets, traffic, a river and park; a market vendor; a café terrace where you sit, order coffee and phone a neighbour to come and join you | ✅ Done |
-| 8 | Pause: a ⏸️ button on screen and the P key stop the clock, hunger and thirst; the game also pauses when you switch away from the tab or app | 📝 Planned |
+| 8 | Pause: a ⏸️ button on screen and the P key stop the clock, hunger and thirst; the game also pauses when you switch away from the tab or app | ✅ Done |
 | 9 | Achievements: milestones such as first harvest, cosy cottage, every fish in the book, a lobster, coffee with every neighbour and ten bottles thrown back; a toast when one unlocks and a trophy page in the Bag | 📝 Planned |
 | 10 | Fishing skill: a reeling game when a fish bites (keep the line in the zone as it pulls; bigger fish fight harder), and a fishing level that rises with each catch for quicker bites and better odds of rare fish | 📝 Planned |
 | 11 | More fish: different fish by season and time of day (night-only and winter-only kinds), fish in the city river, and one legendary fish for each of the pond, the lake and the river | 📝 Planned |
@@ -46,6 +46,8 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
   honey cake and cheese pasties to your stove.
 - Change how you, your dog and the neighbours look from **🎒 Bag → 🎨 Characters**.
 - Arrow keys or WASD also work, and Space acts on the tile you're facing.
+- **⏸️** (top right, by your coins) or the **P** key pauses everything: the clock, hunger, thirst and animations. Tap anywhere, or press P, Space or Esc, to carry on.
+  The game also pauses itself when you switch to another tab or app.
 
 ## Run it locally
 

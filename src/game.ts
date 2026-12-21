@@ -44,7 +44,8 @@ export const hooks = {
   open: (_html: string) => {}, // open a modal sheet
   dayFade: () => {},
   train: (_dir: 'out' | 'in', _done: () => void) => { _done(); }, // the train pulls in, then leaves
-  city: (_on: boolean) => {} // switch between the farm and the city screen
+  city: (_on: boolean) => {}, // switch between the farm and the city screen
+  pause: (_on: boolean) => {} // freeze or unfreeze the world
 };
 
 /* ---------- state ---------- */

@@ -102,6 +102,10 @@ export class WorldScene extends Phaser.Scene {
     hooks.burst = (k, x, y) => this.burst(k, x, y);
     hooks.train = (dir, done) => this.runTrain(dir, done);
     hooks.city = on => this.toCity(on);
+    hooks.pause = on => {
+      const sm = this.game.scene;
+      for (const k of ['World', 'Fx']) if (on) sm.pause(k); else sm.resume(k);
+    };
 
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => { this.down = [p.x, p.y]; });
     this.input.on('pointerup', (p: Phaser.Input.Pointer) => this.onTap(p));
@@ -409,7 +413,7 @@ export class WorldScene extends Phaser.Scene {
     tapWorld(p.worldX / U, p.worldY / U);
   }
   private onKey(e: KeyboardEvent, down: boolean) {
-    if (uiState.screenOpen || uiState.modalOpen || uiState.cine) return;
+    if (uiState.screenOpen || uiState.modalOpen || uiState.cine || uiState.paused) return;
     const k = e.key.length == 1 ? e.key.toLowerCase() : e.key;
     rt.keys[k] = down;
     if (down && (e.key == ' ' || e.key == 'e' || e.key == 'Enter')) { e.preventDefault(); useFacing(); }

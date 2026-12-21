@@ -87,3 +87,12 @@ body.city #bar{display:none!important}
 .li .ic .face{width:30px;height:30px;border-radius:50%;background:#cfe7b8;border:2px solid var(--line);display:block;margin:auto}
 .note{background:#f6ecd2;border:2px dashed #c9b58a;border-radius:6px;padding:10px 14px;margin:8px 0;font-family:'Segoe Script','Bradley Hand','Comic Sans MS',cursive;font-size:17px;color:#4a5a8a;filter:blur(1.1px);transform:rotate(-1.5deg)}
 .note p{margin:4px 0}
+/* pause */
+#info .rt{display:flex;align-items:center;gap:8px}
+#pause{pointer-events:auto;font:inherit;font-size:13px;line-height:1;background:#f3e3bf;border:1.5px solid var(--line);border-radius:8px;padding:3px 6px;cursor:pointer}
+#pause:active{transform:translateY(1px)}
+#paused{position:fixed;inset:0;z-index:60;background:rgba(30,24,18,.45);display:flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(2px)}
+#paused[hidden]{display:none}
+#paused div{background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:16px 26px;text-align:center;box-shadow:0 3px 0 rgba(60,40,20,.4)}
+#paused b{display:block;font-size:22px}
+#paused small{display:block;margin-top:4px;font-size:13px;opacity:.75}

@@ -10,7 +10,16 @@ import {
 } from './game';
 
 const $ = (id: string) => document.getElementById(id)!;
-export const uiState = { modalOpen: false, screenOpen: false, stage: '', hasSave: false, cine: false };
+export const uiState = { modalOpen: false, screenOpen: false, stage: '', hasSave: false, cine: false, paused: false };
+/** Pause: the clock, needs and every animation stop until you carry on. */
+export function setPaused(on: boolean) {
+  if (on == uiState.paused || (on && (uiState.screenOpen || !rt.started))) return;
+  uiState.paused = on;
+  ($('paused') as HTMLElement).hidden = !on;
+  for (const k in rt.keys) rt.keys[k] = false;
+  hooks.pause(on);
+  if (on) save();
+}
 
 /* ---------- toasts & modal ---------- */
 export function toast(msg: string) {
@@ -288,6 +297,7 @@ acts.howto = () => {
     '<li>Tap your <b>dog</b> for a pat. It follows you everywhere and sometimes digs things up overnight.</li>' +
     '<li>The <b>general store</b> by the big pond sells seeds and supplies, plus solar panels, a wind turbine, batteries and sanitation. It buys anything, cheaply.</li>' +
     '<li>A <b>powered</b> home (⚡ by the clock) needs no firewood, keeps food fresh for longer and pumps the well into your bucket. You need 2 ⚡ a day; a battery saves the spare.</li>' +
+    '<li><b>⏸️</b> by your coins, or the <b>P</b> key, pauses the game. It also pauses when you switch away.</li>' +
     '<li>The <b>lake</b> lies off the right of the map. Tap the boat at the jetty to row out: 🎣 fish there for sea fish, and 🦀 set crab and lobster pots (from the store) to haul two days later. Bottles wash up on the sand now and then.</li>' +
     '<li>The <b>railway station</b> at the bottom of the map runs trains to the <b>city</b> from 7:00 to 19:00. Its <b>farmers\' market</b> pays well for finished food, and sells jars (for honey, jam and pickles) and a cookbook of richer recipes.</li>' +
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +
@@ -496,11 +506,16 @@ export function initUI() {
     const b = (e.target as HTMLElement).closest('[data-a]') as HTMLButtonElement | null;
     if (b && !b.disabled) acts[b.dataset.a!](b.dataset.v || '');
   });
+  $('pause').onclick = e => { (e.currentTarget as HTMLElement).blur(); setPaused(!uiState.paused); };
+  $('paused').onclick = () => setPaused(false);
   addEventListener('keydown', e => {
+    const typing = (e.target as HTMLElement)?.tagName == 'INPUT';
+    if (!typing && !uiState.screenOpen && (e.key == 'p' || e.key == 'P')) { setPaused(!uiState.paused); e.preventDefault(); return; }
+    if (uiState.paused) { if (e.key == 'Escape' || e.key == ' ' || e.key == 'Enter') { setPaused(false); e.preventDefault(); } return; }
     if (uiState.screenOpen) { if (uiState.stage == 'title') acts.menu(''); return; }
     if (uiState.modalOpen && e.key == 'Escape') close();
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save(); setPaused(true); } });
   setInterval(save, 15000);
 
   uiState.hasSave = load();
