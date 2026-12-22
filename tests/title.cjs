@@ -1,0 +1,20 @@
+const { chromium } = require('playwright');
+const out = process.argv[2];
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 900, height: 640 }, deviceScaleFactor: 1 });
+  const errs = [];
+  p.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  p.on('console', m => { if (m.type()==='error') errs.push('console: ' + m.text()); });
+  await p.goto((process.env.GAME_URL || 'http://localhost:5173/'));
+  await p.waitForTimeout(2500);
+  await p.screenshot({ path: out + '/c1-title.png' });
+  await p.mouse.click(450, 320); await p.waitForTimeout(400);
+  await p.click('[data-a="pick"][data-v="1"]'); await p.waitForTimeout(400); await p.click('[data-a="go"]'); await p.waitForTimeout(500);
+  await p.click('[data-a="close"]'); await p.waitForTimeout(1500);
+  await p.screenshot({ path: out + '/c2-start.png' });
+  const info = await p.evaluate(() => ({ fps: Math.round(game.loop.actualFps), W: G.W, H: G.H, day: G.S.day, min: Math.round(G.S.min), p: [G.P.x, G.P.y] }));
+  console.log(JSON.stringify(info));
+  console.log(errs.join('\n') || 'no errors');
+  await b.close();
+})();

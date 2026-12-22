@@ -1,0 +1,43 @@
+const { chromium } = require('playwright');
+const out = process.argv[2], vw = +(process.argv[3] || 900), vh = +(process.argv[4] || 640), tag = process.argv[5] || '', drawn = process.argv[6] == 'drawn';
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2 });
+  const errs = [];
+  p.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  p.on('console', m => { if (m.type()==='error') errs.push('console: ' + m.text()); });
+  if (drawn) await p.addInitScript(() => localStorage.setItem('cosy-art', 'drawn'));
+  await p.goto((process.env.GAME_URL || 'http://localhost:5173/')); await p.waitForTimeout(2500);
+  await p.mouse.click(vw/2, vh/2); await p.waitForTimeout(300);
+  await p.click('[data-a="pick"][data-v="0"]'); await p.waitForTimeout(300);
+  await p.click('[data-a="go"]'); await p.waitForTimeout(500);
+  await p.click('[data-a="close"]'); await p.waitForTimeout(300);
+  await p.evaluate(() => { G.S.min = 600; G.S.coins = 200; G.add('ticket', 1); G.P.x = G.S.st.x; G.P.y = G.H - 3; G.S.npcs[1].f = 5; G.board(); });
+  await p.waitForFunction(() => G.S.city && !G.rt.busy, null, { timeout: 60000 }); await p.waitForTimeout(1500);
+  await p.evaluate(() => { G.P.x = 8; G.P.y = 13; });
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: `${out}/d1-market${tag}.png` });
+  await p.evaluate(() => { G.P.x = 18; G.P.y = 6; G.tapWorld(19 * 32 + 16, 5 * 32 + 16); });
+  await p.waitForFunction(() => G.rt.sit, null, { timeout: 60000 });
+  await p.click('#c-phone'); await p.waitForTimeout(400);
+  await p.screenshot({ path: `${out}/d2-phone${tag}.png` });
+  await p.click('[data-a="close"]');
+  await p.evaluate(() => { G.S.min = 19.5 * 60; }); await p.waitForTimeout(300);
+  await p.click('#c-phone'); await p.waitForTimeout(300);
+  await p.click(`[data-a="ring"][data-v="${await p.evaluate(() => G.S.npcs[0].id)}"]`); await p.waitForTimeout(400);
+  console.log('late call toast', await p.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | ')));
+  // reload while in the city: back on the farm platform
+  await p.evaluate(() => G.save());
+  await p.reload(); await p.waitForTimeout(2500);
+  await p.mouse.click(vw/2, vh/2); await p.waitForTimeout(500);
+  await p.click('[data-a="cont"]'); await p.waitForTimeout(500);
+  await p.screenshot({ path: `${out}/d3-reloaded${tag}.png` });
+  console.log('after reload', JSON.stringify(await p.evaluate(() => ({ city: G.S.city, W: G.W, H: G.H, P: [G.P.x, G.P.y], cityClass: document.body.classList.contains('city') }))));
+  // last train: forced home at 22:00
+  await p.evaluate(() => { G.add('ticket', 1); G.S.min = 600; G.board(); });
+  await p.waitForFunction(() => G.S.city && !G.rt.busy, null, { timeout: 60000 }); await p.waitForTimeout(1000);
+  await p.evaluate(() => { G.S.min = 22 * 60 - 1; }); await p.waitForFunction(() => !G.S.city, null, { timeout: 30000 }).catch(() => {});
+  console.log('after last train', JSON.stringify(await p.evaluate(() => ({ city: G.S.city, W: G.W, min: Math.round(G.S.min) }))));
+  console.log('errors', errs.length ? errs.join('\n') : 'none');
+  await b.close();
+})();

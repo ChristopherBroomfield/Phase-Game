@@ -1,0 +1,22 @@
+const { chromium } = require('playwright');
+const out = process.argv[2];
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 900, height: 640 }, deviceScaleFactor: 1 });
+  const errs = [];
+  p.on('pageerror', e => errs.push('pageerror: ' + e.message));
+  await p.goto((process.env.GAME_URL || 'http://localhost:5173/'));
+  await p.waitForTimeout(2000);
+  await p.mouse.click(450, 320); await p.waitForTimeout(300);
+  await p.click('[data-a="pick"][data-v="1"]'); await p.waitForTimeout(300); await p.click('[data-a="go"]'); await p.waitForTimeout(500); await p.click('[data-a="close"]'); await p.waitForTimeout(300);
+  const tree = await p.evaluate(() => { for (let i=0;i<G.S.o.length;i++){ const o=G.S.o[i]; if(o&&o.k=='tree'&&o.g>=3){ const x=i%G.W,y=(i/G.W)|0; if (G.walk(x,y+1)) { G.P.x=x; G.P.y=y+1; return [x,y]; } } } });
+  await p.waitForTimeout(800);
+  const s = await p.evaluate(([tx,ty]) => { const c = game.scene.getScene('World').cameras.main; const wx=(tx*32+16)*2, wy=(ty*32+16)*2; return [(wx - c.worldView.x)*c.zoom, (wy - c.worldView.y)*c.zoom]; }, tree);
+  const w0 = await p.evaluate(() => G.cnt('wood'));
+  await p.mouse.click(s[0], s[1]);
+  await p.waitForTimeout(150); await p.screenshot({ path: out + '/e1-chop.png' });
+  await p.waitForTimeout(2000);
+  console.log('wood', w0, '->', await p.evaluate(() => G.cnt('wood')), 'tree gone:', await p.evaluate(([x,y]) => !G.S.o[G.I(x,y)], tree));
+  console.log(errs.join('\n') || 'no errors');
+  await b.close();
+})();
