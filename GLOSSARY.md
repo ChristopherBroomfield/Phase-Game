@@ -111,6 +111,14 @@ _Avoid_: pen, byre, stable, field
 Landing a fish on the rod, at the **Pond** or from the boat on the **Bay**.
 _Avoid_: hook, land (as the name of the action)
 
+**Reeling**:
+The timing game between a bite and a **Catch**: a marker sweeps across a bar and the **Player** taps when it's on the target.
+_Avoid_: minigame, fight (as the name of the game)
+
+**Strike**:
+One tap during **Reeling**. A hit on the target reels the fish in a step; a miss lets it pull back.
+_Avoid_: hit (as the name of the tap), click
+
 **Haul**:
 Lifting a **Crab pot** or **Lobster pot** to see what's in it.
 _Avoid_: catch (for pots), empty
