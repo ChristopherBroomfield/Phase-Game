@@ -22,7 +22,7 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 | [7](docs/specs/stage-07-walkable-city.md) | A walkable city: streets, traffic, a river and park; a market vendor; a café terrace where you sit, order coffee and phone a neighbour to come and join you | ✅ Done |
 | [8](docs/specs/stage-08-pause.md) | Pause: a ⏸️ button on screen and the P key stop the clock, hunger and thirst; the game also pauses when you switch away from the tab or app | ✅ Done |
 | [9](docs/specs/stage-09-trophies.md) | Trophies: milestones such as first harvest, cosy cottage, every fish in the book, a lobster, coffee with every neighbour and ten bottles thrown back; a toast when one unlocks and a trophy page in the Bag | ✅ Done |
-| [10](docs/specs/stage-10-fishing-skill.md) | Fishing skill: reeling, a timing game when a fish bites. Strike when the sweeping marker is on the target; rarer fish need more hits, with a faster marker and a smaller target, and three misses lose the fish | 📝 Planned |
+| [10](docs/specs/stage-10-fishing-skill.md) | Fishing skill: reeling, a timing game when a fish bites. Strike when the sweeping marker is on the target; rarer fish need more hits, with a faster marker and a smaller target, and three misses lose the fish | ✅ Done |
 | [11](docs/specs/stage-11-more-fish.md) | More fish: different fish by season and time of day (night-only and winter-only kinds), fish in the city river, and one legendary fish for each of the pond, the bay and the river | 📝 Planned |
 | [12](docs/specs/stage-12-nodding-off.md) | Nodding off: when the player falls asleep from tiredness, the screen goes wavy and dreamy before they wake up at home, instead of jumping straight to the next morning | 📝 Planned |
 
@@ -32,7 +32,7 @@ Each stage number links to its spec, which describes how that part of the game w
 
 - Tap or click a tile to walk there and act on it: chop trees, break rocks, harvest, water, talk.
 - **Till**, then tap grass inside your fence to make a plot. **Seed** plants the selected seed.
-- **Fish**: once you've built a rod, tap the pond to cast, then tap again when you see ❗.
+- **Fish**: once you've built a rod, tap the pond to cast. When a fish bites, **reel** it in: tap (or press Space) each time the sweeping marker is on the green target. Rarer fish need more hits, with a faster marker and a smaller target; three misses and it gets away.
 - Build a sheep, cow or horse paddock from your home menu. Tap animals to feed, shear or milk them, and tap the horse to ride.
 - The **general store** sells solar panels, a wind turbine, batteries, a composting toilet and a water filter. A powered home (⚡ by the clock) needs no firewood and keeps food fresh for longer.
 - The **bay** lies off the right of the map. Tap the boat at the jetty to row out: tap the water to row, tap the shore to land. With 🎣 Fish on you catch
@@ -50,7 +50,7 @@ Each stage number links to its spec, which describes how that part of the game w
 - Change how you, your dog and the neighbours look from **🎒 Bag → 🎨 Characters**.
 - Arrow keys or WASD also work, and Space acts on the tile you're facing.
 - **⏸️** (top right, by your coins) or the **P** key pauses everything: the clock, hunger, thirst and animations. Tap anywhere, or press P, Space or Esc, to carry on. The game also pauses itself when you switch to another tab or app.
-- **🏆 Trophies** mark 20 milestones, from your first harvest to every fish in the book. A toast and a sparkle tell you when one unlocks; the **🏆 Trophies** tab in the 🎒 Bag shows them all with progress bars. Three are secret until you earn them. Older saves get the trophies they've already earned.
+- **🏆 Trophies** mark 21 milestones, from your first harvest to every fish in the book. A toast and a sparkle tell you when one unlocks; the **🏆 Trophies** tab in the 🎒 Bag shows them all with progress bars. Four are secret until you earn them. Older saves get the trophies they've already earned.
 
 ## Documentation
 

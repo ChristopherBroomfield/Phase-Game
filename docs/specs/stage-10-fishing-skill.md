@@ -1,4 +1,4 @@
-# Stage 10: Fishing skill (agreed, not yet built)
+# Stage 10: Fishing skill
 
 ## Summary
 
@@ -41,4 +41,4 @@ Nothing new beyond the trophy. A fight in progress isn't saved; reloading mid-fi
 
 ## Tests
 
-To be added: a reeling test (hits, misses, getaway, junk, difficulty, pause freezing the bar, Clean catch). The tests that fish now (`animals-riding-fishing.cjs`, `lake.cjs`) will be updated for reeling.
+`reeling.cjs` (tiers, hits, misses, getaway, junk, difficulty, pause freezing the bar, Space, Clean catch). `animals-riding-fishing.cjs` and `lake.cjs` reel their fish in.

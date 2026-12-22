@@ -16,7 +16,7 @@ The **Bay**: salt water off the right of the map with a beach and a jetty. The p
 - Pots cost 🪙10 (crab) and 🪙18 (lobster). A pot can be hauled 2 days after it's set, and comes back to the bag.
 - Crab pot: 55% crab (35% of those bring 2), 15% 1–2 seaweed, otherwise empty.
 - Lobster pot: 35% lobster, 25% crab, otherwise empty.
-- Sea fishing uses the pond's bite timing (squid 0.85 seconds, octopus 0.7). Odds per bite: mackerel 41%, prawns 17%, sea bass 17%, seaweed 11%, squid 10%, octopus 3%.
+- Sea fishing uses the pond's bite timing and reeling (stage 10). Odds per bite: mackerel 41%, prawns 17%, sea bass 17%, seaweed 11%, squid 10%, octopus 3%.
 - One bottle at a time washes up on the sand: always one when the bay first appears, then a 40% chance each morning when none is waiting.
 - The bay never freezes. At night, or on fainting, the boat goes back to the jetty.
 

@@ -9,7 +9,7 @@ Paddocks of sheep, cows and horses, a coop and a beehive; riding the horse; fish
 - Build a sheep, cow or horse **Paddock**, a chicken coop and a beehive from the home menu.
 - Tap an animal to feed it, shear a sheep, milk a cow or collect manure.
 - Feed the horse, then tap it to ride; tap yourself to get down.
-- Build a fishing rod, turn on 🎣 Fish, tap the pond to cast, and tap again when ❗ shows to **Catch** what's biting.
+- Build a fishing rod, turn on 🎣 Fish, tap the pond to cast, and **Reel** in what bites to **Catch** it (stage 10).
 - Make cheese and fish pie at the stove.
 
 ## Rules and numbers
@@ -33,7 +33,7 @@ Paddocks of sheep, cows and horses, a coop and a beehive; riding the horse; fish
 - The coop lays 1 egg each morning, up to 3 waiting. The beehive makes 1 honey every other day from spring to autumn, up to 2 waiting.
 
 **Fishing at the pond**
-- A bite comes 1.5–4.5 seconds after casting (60% longer in winter). Tap within 1.1 seconds to catch it; pike get 0.85 seconds and the golden carp 0.7.
+- A bite comes 1.5–4.5 seconds after casting (60% longer in winter), then the fish is reeled in (stage 10).
 - Odds per bite: perch 45%, crayfish 18%, trout 18%, pike 9%, golden carp 3%, an old boot 7%.
 - After 18:00 pike and golden carp are twice as likely. Trout are half as likely again in spring and autumn.
 - Every catch is added to the **Fish book** in the Bag.
@@ -55,4 +55,3 @@ Sheep, cows and farmers come from Tiny Farm. The horse, coop and kennel are hand
 ## Known gaps
 
 - The perch is called `fish` in the code, which clashes with fish in general.
-- Stage 10 replaces the single tap with a reeling game.

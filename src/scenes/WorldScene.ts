@@ -28,7 +28,7 @@ import {
   charTexture, CHAR_ORIGIN, dogTexture, DOG_ORIGIN, WALK_FRAMES, sheepTexture, cowTexture, horseTexture, ANIMAL_BOX, rotorTex, usingPack,
   ctileTex, cityBldTex, stallTex, chairTex, ctabTex, carTex, boatTex, potTex, bottleTex
 } from '../art/art';
-import { initUI, uiState, hud, cityUI } from '../ui';
+import { initUI, uiState, hud, cityUI, reelUI } from '../ui';
 import { dpr } from '../util';
 import { checkAch } from '../achieve';
 
@@ -468,6 +468,7 @@ export class WorldScene extends Phaser.Scene {
       this.rideHorse.setFrame(hf).setFlipX(P.dir < 0).setPosition((P.x * 32 + 16) * U, (P.y * 32 + 29) * U).setDepth(pd - 0.01);
     }
     this.drawFishing();
+    reelUI();
     const d = S.dog;
     if (d) {
       const DR = rt.DR;

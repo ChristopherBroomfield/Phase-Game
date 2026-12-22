@@ -106,3 +106,13 @@ body.city #bar{display:none!important}
 .tro.off .ti{filter:grayscale(1)}
 .tro .bar{display:block;height:6px;border-radius:3px;background:#0002;overflow:hidden;margin-top:3px}
 .tro .bar i{display:block;height:100%;background:#7aa84a}
+/* reeling */
+#reel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(82px + env(safe-area-inset-bottom));width:min(92%,420px);background:var(--paper);border:2px solid var(--line);border-radius:12px;padding:7px 11px 6px;box-shadow:0 3px 0 rgba(60,40,20,.35);pointer-events:none;text-align:center}
+#reel[hidden]{display:none}
+#reel .rtop{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin-bottom:5px}
+#reel-p{letter-spacing:2px;font-size:13px}
+#reel .rbar{position:relative;height:20px;border-radius:10px;background:#3f6b8f;overflow:hidden;border:2px solid #2c4a63}
+#reel .tgt{position:absolute;top:0;bottom:0;background:#7ccf5a;border-left:2px solid #4d8f34;border-right:2px solid #4d8f34}
+#reel .mk{position:absolute;top:-2px;bottom:-2px;width:5px;margin-left:-2.5px;background:#fff6dd;border-radius:3px;box-shadow:0 0 0 1.5px #3c2f22}
+#reel small{display:block;margin-top:4px;font-size:11px;opacity:.75}
+body.reeling #toasts{bottom:calc(166px + env(safe-area-inset-bottom))}

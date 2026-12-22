@@ -15,7 +15,7 @@ Numbers are copied from the code (`src/data.ts` and `src/game.ts`). **If a spec 
 | 7 | [The walkable city](stage-07-walkable-city.md) |
 | 8 | [Pause](stage-08-pause.md) |
 | 9 | [Trophies](stage-09-trophies.md) |
-| 10 | [Fishing skill](stage-10-fishing-skill.md) (planned) |
+| 10 | [Fishing skill](stage-10-fishing-skill.md) |
 | 11 | [More fish](stage-11-more-fish.md) (planned) |
 | 12 | [Nodding off](stage-12-nodding-off.md) (planned) |
 

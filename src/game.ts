@@ -32,7 +32,7 @@ export interface State {
   ach?: Record<string, number>; stats?: Stats;
 }
 /** Counts kept for trophies the rest of the save can't answer. */
-export interface Stats { harv: number; kinds: Record<string, number>; cooked: Record<string, number>; rides: number; trips: number; last: number; reqs: number }
+export interface Stats { harv: number; kinds: Record<string, number>; cooked: Record<string, number>; rides: number; trips: number; last: number; reqs: number; clean?: number }
 /** Count something for the trophies. */
 export const stats = (): Stats => S.stats || (S.stats = { harv: 0, kinds: {}, cooked: {}, rides: 0, trips: 0, last: 0, reqs: 0 });
 export function stat(k: 'harv' | 'rides' | 'trips' | 'last' | 'reqs') { const t = stats(); t[k]++; return t; }
@@ -67,6 +67,18 @@ let farm: null | { g: number[]; o: (Obj | null)[]; W: number; H: number } = null
 type Job = { x?: number; y?: number; dog?: number; n?: string; an?: number; tries: number };
 export interface Animal { k: string; x: number; y: number; dir: number; fed: number; wool: number; milk: number; manure?: number }
 /** Per-neighbour runtime state (not saved). */
+/** Reeling: a marker sweeps across a bar (0 to 1); strike when it's on the target. */
+export interface Reel { pos: number; dir: number; speed: number; c: number; w: number; hits: number; need: number; miss: number; clean: boolean }
+/** How hard each kind of catch fights: hits to land it, marker speed (bars a second) and target width (share of the bar). */
+export const REEL_TIERS = { junk: { need: 1, speed: 0.35, w: 0.5 }, common: { need: 2, speed: 0.55, w: 0.32 }, uncommon: { need: 3, speed: 0.8, w: 0.24 }, rare: { need: 4, speed: 1.1, w: 0.17 }, veryrare: { need: 5, speed: 1.45, w: 0.12 } };
+export const REEL_MISSES = 3;
+export function reelTier(k: string): keyof typeof REEL_TIERS {
+  if (k == 'boot' || k == 'seaweed') return 'junk';
+  if (k == 'goldcarp' || k == 'octopus') return 'veryrare';
+  if (k == 'pike' || k == 'squid') return 'rare';
+  if (k == 'fish' || k == 'mackerel') return 'common';
+  return 'uncommon';
+}
 export interface NpcRt { path: number[][]; wait: number; task: null | { type: string; x: number; y: number }; work: number; bub: null | { t: string; ttl: number }; greet: number; moving: boolean }
 export const rt = {
   path: [] as number[][], Q: [] as Job[], job: null as Job | null, busy: 0,
@@ -75,7 +87,8 @@ export const rt = {
   DR: { path: [] as number[][], t: 0, hold: 0, moving: false, bub: null as null | { t: string; ttl: number } },
   R: {} as Record<string, NpcRt>,
   AR: [] as { wait: number; tx: number; ty: number; moving: boolean }[],
-  fishing: null as null | { x: number; y: number; ph: number; t: number; k?: string },
+  /** ph 0: waiting for a bite; ph 1: reeling (see Reel). */
+  fishing: null as null | { x: number; y: number; ph: number; t: number; k?: string; reel?: Reel },
   warnF: false, warnD: false,
   /** City only: the chair you are sitting on, and a friend from the farm on their way or at your table. */
   sit: null as null | { x: number; y: number; tab: number; other: number[] },
@@ -1026,7 +1039,7 @@ export function hintText() {
   const seeds = SEEDS.some(s => cnt(s) > 0), se = season(), h = S.home;
   if (P.food < 30) return 'You are hungry — tap 🍽️ Eat';
   if (P.drink < 30) return S.can > 0 ? 'You are thirsty — tap 🪣 to drink' : 'Thirsty and out of water — fill up at the pond';
-  if (rt.fishing) return rt.fishing.ph ? 'A bite! Tap now!' : 'Waiting for a bite… tap when you see ❗';
+  if (rt.fishing) return rt.fishing.ph ? 'Reeling! Tap when the marker is on the green' : 'Waiting for a bite…';
   if (S.rowing) return 'Rowing — tap the water to row' + (S.rod ? ', 🎣 to fish' : '') + ', 🦀 Pots to set a pot, tap the shore to land';
   if (S.city) {
     const gu = rt.guest;
@@ -1146,7 +1159,7 @@ export function sayLine(n: Npc) {
   if (S.home.solar || S.home.wind) L.push('I saw your new contraption. Does it really keep the house warm with no fire?');
   const rk = ND[n.id].rk;
   if (rk == 'shepherd') L.push('Shear in spring or summer, never later. A sheep needs its coat for the cold.', 'Wool blankets on the bed and you will burn less wood come winter.');
-  if (rk == 'fisher') L.push('Wait for the float to dip, then strike. Too early and you have nothing.', 'The fish bite slower through the ice, but they do bite.');
+  if (rk == 'fisher') L.push('Wait for the float to dip, then strike. Too early and you have nothing.', 'The fish bite slower through the ice, but they do bite.', "Don't rush the big ones. Wait for the line to come round to you, then strike.", 'Miss three times and the fish is off. A perch forgives you; a pike never does.');
   if (rk == 'gardener') L.push('Muck on the soil, that is the secret. I will take any manure you can spare.', 'A scarecrow and a bit of manure and you will hardly carry the harvest home.');
   if (rk == 'woodcutter') L.push('Three good swings fells a tree. I sell wood if your arms are tired.', 'A hot stew or a fresh loaf, now that I would pay well for.', 'Saplings come up on their own. Leave them a few days.');
   if (rk == 'baker') L.push("Two sheaves of wheat makes a loaf, once you've a stove to bake it.", 'Carrots and eggs. Those are what I am always short of.', 'I have seed to spare if you want to try wheat or potatoes.');
@@ -1228,32 +1241,55 @@ function rollFish(sea = false) {
   for (const [k, w] of t) if ((r -= w) < 0) return k;
   return 'fish';
 }
+/** Land what's on the line: into the bag and the Fish book. */
+function landCatch(k: string, f: { x: number; y: number }) {
+  if (k == 'boot') { toast('You reel in an old boot. Back it goes.'); return; }
+  add(k, 1);
+  if (k == 'seaweed') { fl('+1 ' + IT[k].i + ' ' + IT[k].n); return; }
+  const first = !S.caught[k];
+  S.caught[k] = (S.caught[k] || 0) + 1;
+  fl('+1 ' + IT[k].i + ' ' + IT[k].n);
+  hooks.burst(k == 'goldcarp' || k == 'octopus' ? 'sparkle' : 'splash', f.x, f.y);
+  if (k == 'goldcarp') toast('✨ A golden carp! Hardly anyone ever lands one.');
+  else if (k == 'octopus') toast('✨ An octopus! It looks as surprised as you are.');
+  else if (k == 'squid') toast('A squid! Mind the ink.');
+  else if (k == 'pike') toast('A pike! That one put up a fight.');
+  else if (first) toast('First ' + IT[k].n.toLowerCase() + ' in the book.');
+}
+/** A tap while fishing: reel in early while waiting, or strike while reeling. */
 export function fishTap() {
   const f = rt.fishing;
   if (!f) return;
-  if (f.ph == 1) {
-    const k = f.k!;
-    if (k == 'boot') toast('You haul up an old boot. Back it goes.');
-    else {
-      add(k, 1);
-      const first = !S.caught[k];
-      S.caught[k] = (S.caught[k] || 0) + 1;
-      fl('+1 ' + IT[k].i + ' ' + IT[k].n);
-      hooks.burst(k == 'goldcarp' || k == 'octopus' ? 'sparkle' : 'splash', f.x, f.y);
-      if (k == 'goldcarp') toast('✨ A golden carp! Hardly anyone ever lands one.');
-      else if (k == 'octopus') toast('✨ An octopus! It looks as surprised as you are.');
-      else if (k == 'squid') toast('A squid! Mind the ink.');
-      else if (k == 'pike') toast('A pike! That one put up a fight.');
-      else if (first) toast('First ' + IT[k].n.toLowerCase() + ' in the book.');
+  if (f.ph == 0) { toast('You reel in early.'); rt.fishing = null; rt.busy = 0.3; return; }
+  const r = f.reel!, k = f.k!;
+  if (Math.abs(r.pos - r.c) <= r.w / 2) {
+    r.hits++;
+    hooks.burst('splash', f.x, f.y);
+    if (r.hits >= r.need) {
+      if (r.clean && (k == 'goldcarp' || k == 'octopus')) stats().clean = 1;
+      landCatch(k, f); rt.fishing = null; rt.busy = 0.3; return;
     }
-  } else toast('You reel in early.');
-  rt.fishing = null; rt.busy = 0.3;
+    r.c = r.w / 2 + Math.random() * (1 - r.w); // the fish swims somewhere new
+  } else {
+    r.miss++; r.clean = false; r.hits = Math.max(0, r.hits - 1);
+    if (r.miss >= REEL_MISSES) { toast(reelTier(k) == 'rare' || reelTier(k) == 'veryrare' ? 'Something big got away…' : 'It got away…'); rt.fishing = null; rt.busy = 0.3; return; }
+  }
 }
 function upFish(dt: number) {
   const f = rt.fishing!;
-  if ((f.t -= dt) > 0) return;
-  if (f.ph == 0) { f.ph = 1; f.k = rollFish(!!S.rowing); f.t = f.k == 'goldcarp' || f.k == 'octopus' ? 0.7 : f.k == 'pike' || f.k == 'squid' ? 0.85 : 1.1; hooks.burst('splash', f.x, f.y); }
-  else { toast(['pike', 'goldcarp', 'squid', 'octopus'].includes(f.k!) ? 'Something big got away…' : 'It got away…'); rt.fishing = null; }
+  if (f.ph == 0) {
+    if ((f.t -= dt) > 0) return;
+    // a bite: start reeling
+    const k = rollFish(!!S.rowing), tier = REEL_TIERS[reelTier(k)], d = S.diff;
+    const w = tier.w * [1.25, 1, 0.8][d], speed = tier.speed * [0.8, 1, 1.2][d];
+    f.ph = 1; f.k = k;
+    f.reel = { pos: 0, dir: 1, speed, c: w / 2 + Math.random() * (1 - w), w, hits: 0, need: tier.need, miss: 0, clean: true };
+    hooks.burst('splash', f.x, f.y);
+    return;
+  }
+  const r = f.reel!;
+  r.pos += r.dir * r.speed * dt;
+  if (r.pos > 1) { r.pos = 2 - r.pos; r.dir = -1; } else if (r.pos < 0) { r.pos = -r.pos; r.dir = 1; }
 }
 
 /* ---------- power & sanitation ---------- */

@@ -39,7 +39,7 @@ const out = process.argv[2], vw = +(process.argv[3] || 900), vh = +(process.argv
   for (let k = 0; k < 4; k++) {
     await p.waitForFunction(() => G.rt.fishing && G.rt.fishing.ph == 1, null, { timeout: 30000 });
     if (k == 0) await p.screenshot({ path: `${out}/l5-bite${tag}.png` });
-    caught.push(await p.evaluate(() => { const k = G.rt.fishing.k; G.fishTap(); return k; }));
+    caught.push(await p.evaluate(() => new Promise(res => { const k0 = G.rt.fishing && G.rt.fishing.k; const step = () => { const f = G.rt.fishing; if (!f) { res(k0); return; } const r = f.reel; if (r && Math.abs(r.pos - r.c) <= r.w / 2) G.fishTap(); requestAnimationFrame(step); }; step(); })));
     await p.waitForTimeout(400);
     await p.evaluate(() => { const x = Math.round(G.P.x), y = Math.round(G.P.y); const s = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([a, b]) => [x + a, y + b]).find(([a, b]) => G.rowable(a, b)); G.tapWorld(s[0] * 32 + 16, s[1] * 32 + 16); });
   }

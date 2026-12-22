@@ -73,7 +73,7 @@ acts.build = id => {
     return;
   }
   if (id == 'stable') toast('Feed your horse, then tap it to ride. Tap a growing crop to spread manure.');
-  else if (id == 'rod') toast('Tap 🎣 Fish, then tap the pond to cast. Tap again when you see ❗');
+  else if (id == 'rod') toast('Tap 🎣 Fish, then tap the pond to cast. When a fish bites, tap as the marker crosses the green.');
   else if (id == 'pen' || id == 'byre') toast('Built: ' + p.n + ' ' + p.i + ' — the paddock is beside your house');
   else if (id == 'scare' || id == 'hive' || id == 'coop' || id == 'kennel' || id == 'barrel' || id == 'well') toast('Built: ' + p.n + ' ' + p.i + ' — look outside your door');
   else toast('Built: ' + p.n + ' ' + p.i);
@@ -307,7 +307,7 @@ acts.howto = () => {
     '<li>Tap trees for wood, grey rocks for stone and bushes for berries. Work uses 💪 energy; sleep in your shack to restore it.</li>' +
     '<li>Tap your <b>shack</b> to sleep, build and upgrade. Tap a <b>neighbour</b> to talk, trade, give gifts or ask for help.</li>' +
     '<li>Build a <b>sheep</b> or <b>cow paddock</b> at your shack. Tap animals to feed them once a day; shear sheep in spring and summer, and milk the cow each morning.</li>' +
-    '<li>Make a <b>fishing rod</b>, switch on 🎣 Fish and tap the pond. Tap again the moment you see ❗ The rarer fish bite at dusk.</li>' +
+    '<li>Make a <b>fishing rod</b>, switch on 🎣 Fish and tap the pond. When one bites, <b>reel</b> it in: tap each time the sweeping marker is on the green. Bigger fish need more hits and move faster; three misses and they\'re off. The rarer fish bite at dusk.</li>' +
     '<li>A <b>horse paddock</b> gives you a horse to ride: feed it, then tap it. Horses and cows leave <b>manure</b>; tap a growing crop to spread it for a bigger harvest.</li>' +
     '<li>A neighbour with ❗ over their head has a request. Bring what they ask for and they will pay well.</li>' +
     '<li>Tap your <b>dog</b> for a pat. It follows you everywhere and sometimes digs things up overnight.</li>' +
@@ -366,6 +366,17 @@ function openBottle(i: number) {
 acts.throwb = v => { close(); throwBottle(+v); };
 
 /* ---------- HUD ---------- */
+/** The reeling bar: called every frame by the world scene. */
+let reelOn = false;
+export function reelUI() {
+  const f = rt.fishing, r = f && f.ph == 1 ? f.reel : null;
+  if (!r) { if (reelOn) { reelOn = false; $('reel').hidden = true; document.body.classList.remove('reeling'); } return; }
+  if (!reelOn) { reelOn = true; $('reel').hidden = false; document.body.classList.add('reeling'); }
+  const g = $('reel-g') as HTMLElement, m = $('reel-m') as HTMLElement;
+  g.style.left = ((r.c - r.w / 2) * 100) + '%'; g.style.width = (r.w * 100) + '%';
+  m.style.left = (r.pos * 100) + '%';
+  $('reel-p').textContent = '🐟'.repeat(r.hits) + '·'.repeat(Math.max(0, r.need - r.hits)) + (r.miss ? '  ' + '✕'.repeat(r.miss) : '');
+}
 export function hud() {
   if (!S) return;
   ($('b-hp') as HTMLElement).style.width = P.hp + '%'; ($('b-food') as HTMLElement).style.width = P.food + '%';

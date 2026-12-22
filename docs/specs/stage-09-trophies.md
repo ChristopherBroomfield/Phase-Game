@@ -2,7 +2,7 @@
 
 ## Summary
 
-Twenty **Trophies** mark milestones across the game. Each is earned once per save (ADR 0006).
+Twenty-one **Trophies** mark milestones across the game (twenty from this stage, plus Clean catch from stage 10). Each is earned once per save (ADR 0006).
 
 ## What the player can do
 
@@ -27,6 +27,7 @@ Twenty **Trophies** mark milestones across the game. Each is earned once per sav
 | First bite | Catch any fish | |
 | Golden carp | Catch a golden carp | |
 | Every fish in the book | Every pond and sea fish, a crab and a lobster | |
+| Clean catch | Land a golden carp or an octopus without a single miss (stage 10) | Yes |
 | Fine dining | Haul a lobster | Yes |
 | Message in a bottle | Throw 10 bottles back | |
 | Eight arms | Catch an octopus | Yes |

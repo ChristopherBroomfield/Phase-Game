@@ -44,7 +44,8 @@ const out = process.argv[2];
   await p.screenshot({ path: out + '/a4-cast.png' });
   for (let k = 0; k < 60; k++) { const ph = await p.evaluate(() => G.rt.fishing && G.rt.fishing.ph); if (ph) break; await p.waitForTimeout(150); }
   await p.screenshot({ path: out + '/a5-bite.png' });
-  await p.mouse.click(450, 400); await p.waitForTimeout(500);
+  // reel it in: strike whenever the marker is on the target
+  await p.evaluate(() => new Promise(res => { const k0 = G.rt.fishing && G.rt.fishing.k; const step = () => { const f = G.rt.fishing; if (!f) { res(k0); return; } const r = f.reel; if (r && Math.abs(r.pos - r.c) <= r.w / 2) G.fishTap(); requestAnimationFrame(step); }; step(); })); await p.waitForTimeout(500);
   console.log('caught', await p.evaluate(() => JSON.stringify(G.S.caught)));
   // Next day: milk & manure from the fed cow
   await p.evaluate(() => { G.sleep(false); });

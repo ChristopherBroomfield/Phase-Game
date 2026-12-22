@@ -29,6 +29,7 @@ export const ACH: Ach[] = [
   { id: 'fish1', g: 'Fishing', i: '🎣', n: 'First bite', d: 'Catch a fish.', p: () => has(FISHES.some(k => S.caught[k])) },
   { id: 'gold', g: 'Fishing', i: '🐡', n: 'Golden carp', d: 'Catch the golden carp.', p: () => has(!!S.caught.goldcarp) },
   { id: 'book', g: 'Fishing', i: '📘', n: 'Every fish in the book', d: 'Catch every fish in the pond and the bay, and both pot catches.', p: () => [BOOK.filter(k => S.caught[k]).length, BOOK.length] },
+  { id: 'clean', g: 'Fishing', i: '🎯', n: 'Clean catch', d: 'Land a golden carp or an octopus without a single miss.', secret: 1, p: () => has(!!st().clean) },
   { id: 'lobster', g: 'Fishing', i: '🦞', n: 'Fine dining', d: 'Haul a lobster from a pot.', secret: 1, p: () => has(!!S.caught.lobster) },
   { id: 'bottles', g: 'Bay', i: '🍾', n: 'Message in a bottle', d: 'Throw 10 bottles back.', p: () => [Math.min(10, S.bottles || 0), 10] },
   { id: 'octopus', g: 'Bay', i: '🐙', n: 'Eight arms', d: 'Catch an octopus.', secret: 1, p: () => has(!!S.caught.octopus) },
