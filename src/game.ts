@@ -581,7 +581,7 @@ export function callFriend(id: string) {
   if (rt.guest) return 'You are already meeting ' + ND[rt.guest.id].name + '.';
   if (n.in || S.min >= TRAINS[1] * 60) return 'No answer. ' + d.name + ' must have turned in for the night.';
   rt.guest = { id, x: 0, y: 0, dir: 1, path: [], st: 'travel', t: 4 + Math.random() * 3, bub: null, chair: rt.sit.other, moving: false };
-  return d.name + ': “' + pick(['Coffee in town? I\'ll be on the next train!', 'Go on then. Save me a seat.', 'Ooh, I could do with a sit down. On my way.']) + '”';
+  return d.name + ': “' + pick(['Coffee in the city? I\'ll be on the next train!', 'Go on then. Save me a seat.', 'Ooh, I could do with a sit down. On my way.']) + '”';
 }
 function upGuest(dt: number) {
   const gu = rt.guest;

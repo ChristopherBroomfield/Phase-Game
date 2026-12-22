@@ -177,7 +177,7 @@ function portrait(skin: string, shirt: string, hat: string) {
   return c.toDataURL();
 }
 function openPhone() {
-  let s = '<h2>📱 Phone</h2><p class="sub">Ring a friend from the farm to come into town for a coffee. Coffee together once a day makes friends.</p>';
+  let s = '<h2>📱 Phone</h2><p class="sub">Ring a friend from the farm to come into the city for a coffee. Coffee together once a day makes friends.</p>';
   for (const n of S.npcs) {
     const d = ND[n.id], met = S.met && S.met[n.id] == S.day;
     s += li('<img class="face" alt="" src="' + portrait(d.skin, d.shirt, d.hat) + '">', d.name + ' <small>' + d.role + '</small>', hearts(n.f, '14px') + (met ? ' · had coffee today' : ''),
@@ -315,7 +315,7 @@ acts.howto = () => {
     '<li>A <b>powered</b> home (⚡ by the clock) needs no firewood, keeps food fresh for longer and pumps the well into your bucket. You need 2 ⚡ a day; a battery saves the spare.</li>' +
     '<li><b>⏸️</b> by your coins, or the <b>P</b> key, pauses the game. It also pauses when you switch away.</li>' +
     '<li>🏆 <b>Trophies</b> mark milestones: your first harvest, the cosy cottage, every fish in the book and more. See them in the 🎒 Bag. A few are secret.</li>' +
-    '<li>The <b>lake</b> lies off the right of the map. Tap the boat at the jetty to row out: 🎣 fish there for sea fish, and 🦀 set crab and lobster pots (from the store) to haul two days later. Bottles wash up on the sand now and then.</li>' +
+    '<li>The <b>bay</b> lies off the right of the map. Tap the boat at the jetty to row out: 🎣 fish there for sea fish, and 🦀 set crab and lobster pots (from the general store) to haul two days later. Bottles wash up on the sand now and then.</li>' +
     '<li>The <b>railway station</b> at the bottom of the map runs trains to the <b>city</b> from 7:00 to 19:00. Its <b>farmers\' market</b> pays well for finished food, and sells jars (for honey, jam and pickles) and a cookbook of richer recipes.</li>' +
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +
     '<p class="sub">Keyboard: arrows or WASD to move, Space to use what you face.</p>' +

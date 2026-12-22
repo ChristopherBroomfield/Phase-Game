@@ -28,10 +28,10 @@ export const ACH: Ach[] = [
   { id: 'coffee', g: 'Neighbours', i: '☕', n: 'Coffee round', d: 'Have coffee with every neighbour.', p: () => [S.npcs.filter(x => S.met && S.met[x.id]).length, S.npcs.length] },
   { id: 'fish1', g: 'Fishing', i: '🎣', n: 'First bite', d: 'Catch a fish.', p: () => has(FISHES.some(k => S.caught[k])) },
   { id: 'gold', g: 'Fishing', i: '🐡', n: 'Golden carp', d: 'Catch the golden carp.', p: () => has(!!S.caught.goldcarp) },
-  { id: 'book', g: 'Fishing', i: '📘', n: 'Every fish in the book', d: 'Catch every fish in the pond and the lake, and both pot catches.', p: () => [BOOK.filter(k => S.caught[k]).length, BOOK.length] },
+  { id: 'book', g: 'Fishing', i: '📘', n: 'Every fish in the book', d: 'Catch every fish in the pond and the bay, and both pot catches.', p: () => [BOOK.filter(k => S.caught[k]).length, BOOK.length] },
   { id: 'lobster', g: 'Fishing', i: '🦞', n: 'Fine dining', d: 'Haul a lobster from a pot.', secret: 1, p: () => has(!!S.caught.lobster) },
-  { id: 'bottles', g: 'Lake', i: '🍾', n: 'Message in a bottle', d: 'Throw 10 bottles back.', p: () => [Math.min(10, S.bottles || 0), 10] },
-  { id: 'octopus', g: 'Lake', i: '🐙', n: 'Eight arms', d: 'Catch an octopus.', secret: 1, p: () => has(!!S.caught.octopus) },
+  { id: 'bottles', g: 'Bay', i: '🍾', n: 'Message in a bottle', d: 'Throw 10 bottles back.', p: () => [Math.min(10, S.bottles || 0), 10] },
+  { id: 'octopus', g: 'Bay', i: '🐙', n: 'Eight arms', d: 'Catch an octopus.', secret: 1, p: () => has(!!S.caught.octopus) },
   { id: 'trip', g: 'City', i: '🚂', n: 'Day tripper', d: 'Take the train to the city.', p: () => has(st().trips > 0) },
   { id: 'last', g: 'City', i: '🌙', n: 'Last orders', d: 'Get sent home on the last train.', secret: 1, p: () => has(st().last > 0) },
   { id: 'grid', g: 'Power', i: '⚡', n: 'Off grid', d: 'Own a solar panel and a wind turbine.', p: () => [(S.home.solar ? 1 : 0) + (S.home.wind ? 1 : 0), 2] }
