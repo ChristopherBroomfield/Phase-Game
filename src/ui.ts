@@ -293,7 +293,7 @@ function openBag() {
   for (const k in S.inv) { if (S.inv[k] < 1) continue; any = true; s += '<div class="cell">' + IT[k].i + ' <b>' + S.inv[k] + '</b><br>' + IT[k].n + '</div>'; }
   s += '</div>';
   if (!any) s += '<p class="sub">Empty.</p>';
-  if (S.rod) s += '<h3>Fish caught</h3><div class="grid">' + [...FISH, ...SEAFISH, ['crab', 0, 'Pots'], ['lobster', 0, 'Pots']].filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
+  if (S.rod) s += '<h3>Fish book</h3><div class="grid">' + [...FISH, ...SEAFISH, ['crab', 0, 'Pots'], ['lobster', 0, 'Pots']].filter(f => f[2]).map(([k, , r]) => '<div class="cell">' + (S.caught[k] ? IT[k].i + ' <b>' + S.caught[k] + '</b><br>' + IT[k].n : '❔<br>Not yet') + '<br><small class="sub">' + r + '</small></div>').join('') + '</div>';
   s += '<h3>Neighbours</h3>' + S.npcs.map(n => li('🧑‍🌾', ND[n.id].name + ' <small>' + ND[n.id].role + (n.req ? ' · has a request' : '') + '</small>', hearts(n.f, '13px'))).join('');
   if (S.home.book) s += '<div class="row">' + B('book', '📖 Cookbook', '', false, 'alt') + '</div>';
   open(s + '<div class="row">' + B('howto', '❓ How to play', '', false, 'alt') + B('cedit', '🎨 Characters', '', false, 'alt') + B('artsw', usingPack() ? '🖌️ Switch to drawn art' : '🧩 Switch to Tiny Farm art', '', false, 'alt') + B('reset', 'New game', '', false, 'warn') + B('close', 'Close', '', false, 'alt') + '</div>');
@@ -304,7 +304,7 @@ acts.howto = () => {
     '<li><b>Tap</b> anywhere to walk. Tap things to use them. Tap several crops and you work through them in turn.</li>' +
     '<li><b>⛏️ Till</b> on, then tap grass inside your fence. Tap tilled soil to plant the seed shown on the 🌱 button.</li>' +
     '<li>Crops grow one stage for each day they are <b>watered</b>. Fill your bucket at the pond; rain waters for you.</li>' +
-    '<li>Tap trees for wood, grey rocks for stone and bushes for berries. Work uses ⚡ energy; sleep in your shack to restore it.</li>' +
+    '<li>Tap trees for wood, grey rocks for stone and bushes for berries. Work uses 💪 energy; sleep in your shack to restore it.</li>' +
     '<li>Tap your <b>shack</b> to sleep, build and upgrade. Tap a <b>neighbour</b> to talk, trade, give gifts or ask for help.</li>' +
     '<li>Build a <b>sheep</b> or <b>cow paddock</b> at your shack. Tap animals to feed them once a day; shear sheep in spring and summer, and milk the cow each morning.</li>' +
     '<li>Make a <b>fishing rod</b>, switch on 🎣 Fish and tap the pond. Tap again the moment you see ❗ The rarer fish bite at dusk.</li>' +

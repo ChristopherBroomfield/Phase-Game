@@ -13,24 +13,26 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 
 | Stage | Contents | Status |
 |---|---|---|
-| 1 | World, farming, stats, day/night, seasons, weather, home building, cooking, store, dog | ✅ Done |
-| 2 | Neighbours: routines, friendship, trading, requests, rescue when you faint | ✅ Done |
-| 3 | Animals (sheep, cow, horse), riding, fishing, wool and milk, cheese and fish pie, bed and blankets | ✅ Done |
-| 4 | Solar, wind and battery power; toilet and water filter; character creator | ✅ Done |
-| 5 | Railway to the city: station and conductor, train ride, farmers' market, jars, cookbook and finished goods | ✅ Done |
-| 6 | The bay: salt water off the right of the map with a beach and jetty; row the boat out to fish for sea fish; crab and lobster pots to set and haul two days later (sometimes empty); messages in bottles that wash up, each with an unreadable note to throw back | ✅ Done |
-| 7 | A walkable city: streets, traffic, a river and park; a market vendor; a café terrace where you sit, order coffee and phone a neighbour to come and join you | ✅ Done |
-| 8 | Pause: a ⏸️ button on screen and the P key stop the clock, hunger and thirst; the game also pauses when you switch away from the tab or app | ✅ Done |
-| 9 | Trophies: milestones such as first harvest, cosy cottage, every fish in the book, a lobster, coffee with every neighbour and ten bottles thrown back; a toast when one unlocks and a trophy page in the Bag | ✅ Done |
-| 10 | Fishing skill: a reeling game when a fish bites (keep the line in the zone as it pulls; bigger fish fight harder), and a fishing level that rises with each catch for quicker bites and better odds of rare fish | 📝 Planned |
-| 11 | More fish: different fish by season and time of day (night-only and winter-only kinds), fish in the city river, and one legendary fish for each of the pond, the bay and the river | 📝 Planned |
+| [1](docs/specs/stage-01-the-smallholding.md) | World, farming, stats, day/night, seasons, weather, home building, cooking, store, dog | ✅ Done |
+| [2](docs/specs/stage-02-neighbours.md) | Neighbours: routines, friendship, trading, requests, rescue when you faint | ✅ Done |
+| [3](docs/specs/stage-03-animals-and-fishing.md) | Animals (sheep, cow, horse), riding, fishing, wool and milk, cheese and fish pie, bed and blankets | ✅ Done |
+| [4](docs/specs/stage-04-power-and-characters.md) | Solar, wind and battery power; toilet and water filter; character creator | ✅ Done |
+| [5](docs/specs/stage-05-railway-and-market.md) | Railway to the city: station and conductor, train ride, farmers' market, jars, cookbook and finished goods | ✅ Done |
+| [6](docs/specs/stage-06-the-bay.md) | The bay: salt water off the right of the map with a beach and jetty; row the boat out to fish for sea fish; crab and lobster pots to set and haul two days later (sometimes empty); messages in bottles that wash up, each with an unreadable note to throw back | ✅ Done |
+| [7](docs/specs/stage-07-walkable-city.md) | A walkable city: streets, traffic, a river and park; a market vendor; a café terrace where you sit, order coffee and phone a neighbour to come and join you | ✅ Done |
+| [8](docs/specs/stage-08-pause.md) | Pause: a ⏸️ button on screen and the P key stop the clock, hunger and thirst; the game also pauses when you switch away from the tab or app | ✅ Done |
+| [9](docs/specs/stage-09-trophies.md) | Trophies: milestones such as first harvest, cosy cottage, every fish in the book, a lobster, coffee with every neighbour and ten bottles thrown back; a toast when one unlocks and a trophy page in the Bag | ✅ Done |
+| [10](docs/specs/stage-10-fishing-skill.md) | Fishing skill: a reeling game when a fish bites (keep the line in the zone as it pulls; bigger fish fight harder), and a fishing level that rises with each catch for quicker bites and better odds of rare fish | 📝 Planned |
+| [11](docs/specs/stage-11-more-fish.md) | More fish: different fish by season and time of day (night-only and winter-only kinds), fish in the city river, and one legendary fish for each of the pond, the bay and the river | 📝 Planned |
+
+Each stage number links to its spec, which describes how that part of the game works today.
 
 ## How to play
 
 - Tap or click a tile to walk there and act on it: chop trees, break rocks, harvest, water, talk.
 - **Till**, then tap grass inside your fence to make a plot. **Seed** plants the selected seed.
 - **Fish**: once you've built a rod, tap the pond to cast, then tap again when you see ❗.
-- Build a pen, byre or stable from your home menu. Tap animals to feed, shear or milk them, and tap the horse to ride.
+- Build a sheep, cow or horse paddock from your home menu. Tap animals to feed, shear or milk them, and tap the horse to ride.
 - The **general store** sells solar panels, a wind turbine, batteries, a composting toilet and a water filter. A powered home (⚡ by the clock) needs no firewood and keeps food fresh for longer.
 - The **bay** lies off the right of the map. Tap the boat at the jetty to row out: tap the water to row, tap the shore to land. With 🎣 Fish on you catch
   sea fish out there (mackerel, prawns, sea bass, squid and, rarely, an octopus). **🦀 Pots** drops a crab or lobster pot (from the general store)
@@ -49,6 +51,15 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 - **⏸️** (top right, by your coins) or the **P** key pauses everything: the clock, hunger, thirst and animations. Tap anywhere, or press P, Space or Esc, to carry on. The game also pauses itself when you switch to another tab or app.
 - **🏆 Trophies** mark 20 milestones, from your first harvest to every fish in the book. A toast and a sparkle tell you when one unlocks; the **🏆 Trophies** tab in the 🎒 Bag shows them all with progress bars. Three are secret until you earn them. Older saves get the trophies they've already earned.
 
+## Documentation
+
+| Where | What |
+|---|---|
+| [docs/specs](docs/specs) | One spec per stage: what the player can do, the rules and numbers, what's saved and which tests cover it |
+| [GLOSSARY.md](GLOSSARY.md) | The agreed word for each idea in the game |
+| [docs/adr](docs/adr) | Short notes on the big decisions and why they were made |
+| [tests/README.md](tests/README.md) | The browser tests and how to run them |
+
 ## Run it locally
 
 ```bash
@@ -63,6 +74,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 | File | What it does |
 |---|---|
 | `src/data.ts` | Items, crops, recipes, neighbours, houses and other tables |
+| `src/achieve.ts` | Trophies: the list, their checks and unlocking |
 | `src/game.ts` | Game state and rules (farm and city); talks to the renderer and UI only through `hooks` |
 | `src/ui.ts` | HTML overlay: HUD, menus, home, store, neighbours, bag |
 | `src/art/art.ts` | All art, drawn in code and baked into textures |

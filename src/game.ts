@@ -551,7 +551,7 @@ export function orderCoffee() {
   P.drink = clamp(P.drink + 20);
   if (c.n <= 2) P.en = clamp(P.en + 15);
   const t = S.o[rt.sit.tab]; if (t) { t.c = cups; hooks.tile(rt.sit.tab); }
-  fl(c.n <= 2 ? '☕ +⚡' : '☕');
+  fl(c.n <= 2 ? '☕ +💪' : '☕');
   if (c.n == 3) toast('Any more coffee and you will be buzzing all the way home.');
   if (gu) {
     const n = npc(gu.id), d = ND[gu.id];
