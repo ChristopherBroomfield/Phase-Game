@@ -24,6 +24,7 @@ It's a port of the original single-file HTML game to **Phaser 4**, **TypeScript*
 | [9](docs/specs/stage-09-trophies.md) | Trophies: milestones such as first harvest, cosy cottage, every fish in the book, a lobster, coffee with every neighbour and ten bottles thrown back; a toast when one unlocks and a trophy page in the Bag | ✅ Done |
 | [10](docs/specs/stage-10-fishing-skill.md) | Fishing skill: a reeling game when a fish bites (keep the line in the zone as it pulls; bigger fish fight harder), and a fishing level that rises with each catch for quicker bites and better odds of rare fish | 📝 Planned |
 | [11](docs/specs/stage-11-more-fish.md) | More fish: different fish by season and time of day (night-only and winter-only kinds), fish in the city river, and one legendary fish for each of the pond, the bay and the river | 📝 Planned |
+| [12](docs/specs/stage-12-nodding-off.md) | Nodding off: when the player falls asleep from tiredness, the screen goes wavy and dreamy before they wake up at home, instead of jumping straight to the next morning | 📝 Planned |
 
 Each stage number links to its spec, which describes how that part of the game works today.
 

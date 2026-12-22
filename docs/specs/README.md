@@ -17,5 +17,6 @@ Numbers are copied from the code (`src/data.ts` and `src/game.ts`). **If a spec 
 | 9 | [Trophies](stage-09-trophies.md) |
 | 10 | [Fishing skill](stage-10-fishing-skill.md) (planned) |
 | 11 | [More fish](stage-11-more-fish.md) (planned) |
+| 12 | [Nodding off](stage-12-nodding-off.md) (planned) |
 
 Each spec uses the same headings: Summary, What the player can do, Rules and numbers, What's saved, How old saves are handled, Art, Tests and Known gaps. A heading with nothing to say is left out.
