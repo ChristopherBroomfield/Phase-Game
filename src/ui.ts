@@ -6,8 +6,9 @@ import {
   S, P, rt, hooks, ui, cnt, add, clamp, season, D, PROJECTS, afford, build, cook, hintText, sleep,
   newGame, defCfg, save, load, ND, npc, sellP, buyP, reward, sayLine, Npc, FISH,
   powerMsg, buyUtil, applyLooks, Config, trainsRunning, buyTicket, board, goHome, mktPrice, mktSell, mktBuy,
-  orderCoffee, callFriend, stand, SEAFISH, castPot, throwBottle, NOTES
+  orderCoffee, callFriend, stand, SEAFISH, castPot, throwBottle, NOTES, stat
 } from './game';
+import { ACH, earned } from './achieve';
 
 const $ = (id: string) => document.getElementById(id)!;
 export const uiState = { modalOpen: false, screenOpen: false, stage: '', hasSave: false, cine: false, paused: false };
@@ -201,7 +202,7 @@ acts.talk = id => openTalk(npc(id));
 acts.deliver = id => {
   const n = npc(id), q = n.req;
   if (!q || cnt(q.it) < q.q) return;
-  add(q.it, -q.q); S.coins += reward(q); n.f = clamp(n.f + 2, 0, 10); n.req = null;
+  add(q.it, -q.q); S.coins += reward(q); n.f = clamp(n.f + 2, 0, 10); n.req = null; stat('reqs');
   openTalk(n, "You're a good neighbour. Here, something for your trouble.");
 };
 acts.help = id => {
@@ -271,8 +272,23 @@ function openEat() {
   open(s + '<div class="row">' + B('close', 'Done', '', false, 'alt') + '</div>');
 }
 acts.eat = k => { if (cnt(k) < 1) return; const it = IT[k]; add(k, -1); P.food = clamp(P.food + (it.food || 0)); if (it.drink) P.drink = clamp(P.drink + it.drink); hud(); openEat(); };
+let bagTab = 'bag';
+acts.bagtab = v => { bagTab = v; openBag(); };
+function trophies() {
+  const e = earned();
+  let s = '<p class="sub">🏆 <b>' + e + ' / ' + ACH.length + '</b> trophies earned</p><div class="tros">';
+  for (const a of ACH) {
+    const got = !!(S.ach && S.ach[a.id]), [h, need] = a.p();
+    if (a.secret && !got) { s += '<div class="tro off"><span class="ti">🔒</span><b>???</b><small>A secret. Keep exploring.</small></div>'; continue; }
+    s += '<div class="tro' + (got ? '' : ' off') + '"><span class="ti">' + a.i + '</span><b>' + a.n + '</b><small>' + a.d + '</small>' +
+      (got ? '<small class="when">Earned on day ' + S.ach![a.id] + '</small>' : need > 1 ? '<span class="bar"><i style="width:' + Math.round(100 * Math.min(h, need) / need) + '%"></i></span><small>' + Math.min(h, need) + ' / ' + need + '</small>' : '') + '</div>';
+  }
+  return s + '</div>';
+}
 function openBag() {
-  let s = '<h2>🎒 ' + S.look.name + "'s bag</h2><p class=\"sub\">" + D().n + ' · Day ' + S.day + ' · ' + HOUSES[S.home.lvl] + ' · 🪙' + S.coins + '</p><div class="grid">';
+  const tabs = '<div class="tabs">' + [['bag', '🎒 Bag'], ['tro', '🏆 Trophies ' + earned() + '/' + ACH.length]].map(([k, l]) => '<button class="tab' + (bagTab == k ? ' on' : '') + '" data-a="bagtab" data-v="' + k + '">' + l + '</button>').join('') + '</div>';
+  if (bagTab == 'tro') { open('<h2>🏆 Trophies</h2>' + tabs + trophies() + '<div class="row">' + B('close', 'Close', '', false, 'alt') + '</div>'); return; }
+  let s = '<h2>🎒 ' + S.look.name + "'s bag</h2>" + tabs + '<p class="sub">' + D().n + ' · Day ' + S.day + ' · ' + HOUSES[S.home.lvl] + ' · 🪙' + S.coins + '</p><div class="grid">';
   let any = false;
   for (const k in S.inv) { if (S.inv[k] < 1) continue; any = true; s += '<div class="cell">' + IT[k].i + ' <b>' + S.inv[k] + '</b><br>' + IT[k].n + '</div>'; }
   s += '</div>';
@@ -298,6 +314,7 @@ acts.howto = () => {
     '<li>The <b>general store</b> by the big pond sells seeds and supplies, plus solar panels, a wind turbine, batteries and sanitation. It buys anything, cheaply.</li>' +
     '<li>A <b>powered</b> home (⚡ by the clock) needs no firewood, keeps food fresh for longer and pumps the well into your bucket. You need 2 ⚡ a day; a battery saves the spare.</li>' +
     '<li><b>⏸️</b> by your coins, or the <b>P</b> key, pauses the game. It also pauses when you switch away.</li>' +
+    '<li>🏆 <b>Trophies</b> mark milestones: your first harvest, the cosy cottage, every fish in the book and more. See them in the 🎒 Bag. A few are secret.</li>' +
     '<li>The <b>lake</b> lies off the right of the map. Tap the boat at the jetty to row out: 🎣 fish there for sea fish, and 🦀 set crab and lobster pots (from the store) to haul two days later. Bottles wash up on the sand now and then.</li>' +
     '<li>The <b>railway station</b> at the bottom of the map runs trains to the <b>city</b> from 7:00 to 19:00. Its <b>farmers\' market</b> pays well for finished food, and sells jars (for honey, jam and pickles) and a cookbook of richer recipes.</li>' +
     '<li>Winter comes every 20 days. Nothing grows, and cold nights cost firewood.</li></ul>' +

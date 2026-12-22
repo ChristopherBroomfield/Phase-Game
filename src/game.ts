@@ -28,7 +28,14 @@ export interface State {
   cof?: { d: number; n: number }; met?: Record<string, number>;
   /** The lake: its first column, the jetty's landward end; out in the boat; bottles found. */
   lake?: { x0: number; jx: number; jy: number }; rowing?: boolean; bottles?: number;
+  /** Trophies earned (id: day) and the counts some of them need. */
+  ach?: Record<string, number>; stats?: Stats;
 }
+/** Counts kept for trophies the rest of the save can't answer. */
+export interface Stats { harv: number; kinds: Record<string, number>; cooked: Record<string, number>; rides: number; trips: number; last: number; reqs: number }
+/** Count something for the trophies. */
+export const stats = (): Stats => S.stats || (S.stats = { harv: 0, kinds: {}, cooked: {}, rides: 0, trips: 0, last: 0, reqs: 0 });
+export function stat(k: 'harv' | 'rides' | 'trips' | 'last' | 'reqs') { const t = stats(); t[k]++; return t; }
 export interface Config {
   diff: number; n: number; p: Look; dog: { name: string; coat: string; patch: string; ears: number };
   nb: { name: string; role: string; skin: string; shirt: string; hat: string }[];
@@ -401,7 +408,7 @@ export function board() {
   rt.Q = []; rt.job = null; rt.path = []; rt.fishing = null;
   P.x = S.st!.x; P.y = H - 3; P.dir = -1;
   if (S.dog) { S.dog.x = S.st!.x + 1; S.dog.y = H - 3; }
-  hooks.train('out', () => { S.min += 60; S.city = true; enterCity(); hooks.city(true); save(); });
+  hooks.train('out', () => { S.min += 60; S.city = true; stat('trips'); enterCity(); hooks.city(true); save(); });
   return true;
 }
 /** The return half: back to the village platform, an hour later. */
@@ -706,7 +713,7 @@ function doAct(j: Job, tx: number, ty: number) {
     case 'water': S.can--; o.w = 1; fl('💧', tx, ty); hooks.burst('splash', tx, ty); break;
     case 'harvest': {
       const y = CROPS[o.t].y + (o.f ? 2 : 0) + (S.home.scare ? 1 : 0), sd = 1 + (Math.random() < 0.35 ? 1 : 0);
-      add(o.t, y); add(o.t + '_seed', sd); S.o[i] = null;
+      add(o.t, y); add(o.t + '_seed', sd); S.o[i] = null; stat('harv').kinds[o.t] = 1;
       fl('+' + y + ' ' + IT[o.t].i + ' +' + sd + '🌱', tx, ty); hooks.burst('sparkle', tx, ty); break;
     }
     case 'manure': add('manure', -1); o.f = 1; fl('💩 fed the soil', tx, ty); break;
@@ -933,7 +940,7 @@ export function update(dt: number) {
   if (P.drink < 25 && !rt.warnD) { rt.warnD = true; toast("You're thirsty. Tap 🪣 to drink."); } else if (P.drink > 40) rt.warnD = false;
   if (P.hp <= 0) { if (S.city) quitCity(); faint(); return; }
   if (S.city) {
-    if (S.min >= LAST_TRAIN * 60) { toast('The last train home is leaving. You hurry to the platform.'); goHome(); return; }
+    if (S.min >= LAST_TRAIN * 60) { toast('The last train home is leaving. You hurry to the platform.'); stat('last'); goHome(); return; }
     upPlayer(dt); upGuest(dt); upDog(dt);
     return;
   }
@@ -1003,7 +1010,7 @@ export function build(id: string): boolean {
 export function cook(id: string) {
   const r = RECIPES.find(r => r.id == id)!;
   if (!afford(r.c) || S.can < r.w || (r.book && !S.home.book)) return false;
-  pay(r.c); S.can -= r.w; add(id, 1);
+  pay(r.c); S.can -= r.w; add(id, 1); stats().cooked[id] = 1;
   return true;
 }
 
@@ -1193,7 +1200,7 @@ function animalAct(a: Animal) {
   if (a.k == 'horse') {
     if (a.manure) { add('manure', a.manure); fl('+' + a.manure + ' 💩', a.x, a.y); a.manure = 0; }
     else if (!a.fed) feed(a);
-    else { S.ride = S.animals.indexOf(a); P.dir = a.dir; toast('Up you get. Tap yourself to dismount.'); }
+    else { S.ride = S.animals.indexOf(a); P.dir = a.dir; stat('rides'); toast('Up you get. Tap yourself to dismount.'); }
     rt.busy = 0.28; return;
   }
   if (a.k == 'sheep') {

@@ -96,3 +96,13 @@ body.city #bar{display:none!important}
 #paused div{background:var(--paper);border:2px solid var(--line);border-radius:14px;padding:16px 26px;text-align:center;box-shadow:0 3px 0 rgba(60,40,20,.4)}
 #paused b{display:block;font-size:22px}
 #paused small{display:block;margin-top:4px;font-size:13px;opacity:.75}
+/* trophies */
+.tros{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:7px}
+.tro{background:#fff3c4;border:2px solid #d9a53a;border-radius:10px;padding:7px 9px;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.tro .ti{font-size:24px;line-height:1.1}
+.tro small{color:var(--ink);opacity:.8;font-size:12px}
+.tro .when{opacity:.6}
+.tro.off{background:var(--paper2);border-color:var(--line);opacity:.6}
+.tro.off .ti{filter:grayscale(1)}
+.tro .bar{display:block;height:6px;border-radius:3px;background:#0002;overflow:hidden;margin-top:3px}
+.tro .bar i{display:block;height:100%;background:#7aa84a}

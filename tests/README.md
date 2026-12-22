@@ -41,6 +41,7 @@ Playwright must be installed (`npm i -g playwright`, then `npx playwright instal
 | city-last-train.cjs | Late phone call, reload in the city, last train at 22:00 |
 | lake.cjs | Boat, rowing, pots, sea fishing, bottles, winter, old-save migration |
 | pause.cjs | Pause button, P key, tap/Esc to resume, pause on tab switch |
+| achievements.cjs | Trophies: old saves unlock what they have, toasts, progress bars, hidden secrets, kept after reload |
 | live-site.cjs | The deployed site loads (needs internet; not run by `npm test`) |
 | live-site-screenshot.cjs | Screenshot and asset log of the deployed site (needs internet) |
 

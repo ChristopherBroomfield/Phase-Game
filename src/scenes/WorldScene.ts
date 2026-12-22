@@ -30,6 +30,7 @@ import {
 } from '../art/art';
 import { initUI, uiState, hud, cityUI } from '../ui';
 import { dpr } from '../util';
+import { checkAch } from '../achieve';
 
 const U = TS / 32; // world pixels per art unit
 const BIG = 1_000_000; // depth of overlays above the world
@@ -437,7 +438,7 @@ export class WorldScene extends Phaser.Scene {
     this.drawLight();
     const cam = this.cameras.main;
     cam.centerOn((P.x * 32 + 16) * U, (P.y * 32 + 16) * U);
-    if ((this.hudT += dt) > 0.25) { this.hudT = 0; hud(); }
+    if ((this.hudT += dt) > 0.25) { this.hudT = 0; hud(); checkAch(); }
   }
 
   private animateWater(dt: number) {

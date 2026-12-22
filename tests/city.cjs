@@ -15,7 +15,8 @@ const out = process.argv[2], vw = +(process.argv[3] || 900), vh = +(process.argv
   await p.evaluate(() => { G.S.min = 600; G.S.coins = 200; G.add('bread', 3); G.add('honey', 4); G.add('ticket', 1); G.P.x = G.S.st.x; G.P.y = G.H - 3; });
   const farmWH = await p.evaluate(() => [G.W, G.H]);
   await p.evaluate(() => G.board());
-  await p.waitForTimeout(9500);
+  // wait for the train to arrive rather than a fixed time: headless runs can be slow
+  await p.waitForFunction(() => G.S.city && G.W == 22, null, { timeout: 60000 }); await p.waitForTimeout(1500);
   await p.screenshot({ path: `${out}/c1-arrive${tag}.png` });
   console.log('arrived', JSON.stringify(await p.evaluate(() => ({ city: G.S.city, W: G.W, H: G.H, P: [G.P.x, G.P.y], min: G.S.min }))));
   // saving in the city keeps the farm map
